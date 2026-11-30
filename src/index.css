@@ -289,6 +289,8 @@ html.light-mode .bg-emerald-600,
 html.light-mode .bg-gradient-to-r.from-emerald-500,
 html.light-mode .bg-slate-900.text-white,
 html.light-mode .theme-toggle-btn {
+  background-color: #0f172a !important;
+  border-color: #0f172a !important;
   color: #ffffff !important;
 }
 

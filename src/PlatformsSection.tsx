@@ -208,8 +208,8 @@ export function PlatformsSection() {
         boxShadow: 'inset 0 40px 60px -40px rgba(0,0,0,0.5), inset 0 -40px 60px -40px rgba(0,0,0,0.5)',
       }}
     >
-      {/* ── Scroll Track (460vh on desktop, auto height on mobile so nothing cuts off) ── */}
-      <div ref={trackRef} className="relative h-auto lg:h-[460vh]">
+      {/* ── Scroll Track (225vh on desktop for smooth light scrolling, auto height on mobile) ── */}
+      <div ref={trackRef} className="relative h-auto lg:h-[225vh]">
         {/* Sticky viewport container (100vh on desktop, natural flow on mobile) */}
         <div className="relative lg:sticky lg:top-0 lg:h-screen flex items-center py-16 lg:py-0 overflow-x-clip lg:overflow-hidden">
           {/* Ambient Glows */}

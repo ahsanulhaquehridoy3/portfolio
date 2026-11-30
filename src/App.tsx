@@ -186,7 +186,7 @@ const DEFAULT_SITE_CONTENT: SiteContent = {
     sectionLabel: 'About me',
     title: 'Hi, I am Ahsanul Haque Hridoy.',
     description:
-      'I am a Google Ads, Facebook Ads and LinkedIn Ads expert with over 3 years of experience specialising in Search Ads, Performance Max, Shopping Ads, Carousel Ads, conversion tracking and Pixel setup. I build ad strategies that improve lead quality and scale growth.',
+      'I am a Google Ads, Facebook Ads and LinkedIn Ads expert with over 4 years of experience specialising in Search Ads, Performance Max, Shopping Ads, Carousel Ads, conversion tracking and Pixel setup. I build ad strategies that improve lead quality and scale growth.',
     ctaLabel: 'View my portfolio',
     ctaUrl: BEHANCE,
     image: '/WhatsApp_Image_2026-07-02_at_11.43.33_PM.jpeg',
@@ -433,7 +433,7 @@ function loadSiteContent(): SiteContent {
       about: {
         sectionLabel: safe(parsed.about?.sectionLabel, DEFAULT_SITE_CONTENT.about.sectionLabel),
         title: safe(parsed.about?.title, DEFAULT_SITE_CONTENT.about.title),
-        description: safe(parsed.about?.description, DEFAULT_SITE_CONTENT.about.description),
+        description: safe(parsed.about?.description, DEFAULT_SITE_CONTENT.about.description).replace(/over 3 years/gi, 'over 4 years'),
         ctaLabel: safe(parsed.about?.ctaLabel, DEFAULT_SITE_CONTENT.about.ctaLabel),
         ctaUrl: safe(parsed.about?.ctaUrl, DEFAULT_SITE_CONTENT.about.ctaUrl),
         image: safe(parsed.about?.image, DEFAULT_SITE_CONTENT.about.image),
@@ -977,14 +977,14 @@ function Hero({ content }: { content: SiteContent['hero'] }) {
 
           <div className="mt-8 flex flex-wrap items-center gap-3.5">
             <a
-              href="#contact"
+              href="#video-quote"
               onClick={(e) => {
                 e.preventDefault();
-                const el = document.getElementById('contact');
+                const el = document.getElementById('video-quote') || document.getElementById('contact');
                 if (el) {
                   el.scrollIntoView({ behavior: 'smooth' });
                   setTimeout(() => {
-                    const input = document.getElementById('contact-lf-name') || document.getElementById('lf-name');
+                    const input = document.getElementById('video-quote-lf-name') || document.getElementById('contact-lf-name');
                     if (input) input.focus();
                   }, 650);
                 }

@@ -233,7 +233,7 @@ export function ProcessSection() {
     <section
       ref={sectionRef}
       id="process"
-      className="process-section-bg relative min-h-0 lg:min-h-[260vh]"
+      className="process-section-bg relative min-h-0 lg:min-h-[180vh]"
       style={{
         background: 'linear-gradient(180deg, #070e1a 0%, #0d1829 50%, #070e1a 100%)',
       }}
