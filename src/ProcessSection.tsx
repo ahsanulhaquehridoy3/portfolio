@@ -102,7 +102,7 @@ export function ProcessSection() {
   // Scroll detection to update active step
   useEffect(() => {
     const handleScroll = () => {
-      if (manualStep !== null) return;
+      if (window.innerWidth < 1024 || manualStep !== null) return;
       const section = sectionRef.current;
       if (!section) return;
 
@@ -233,13 +233,12 @@ export function ProcessSection() {
     <section
       ref={sectionRef}
       id="process"
-      className="relative"
+      className="process-section-bg relative min-h-0 lg:min-h-[260vh]"
       style={{
-        minHeight: '260vh',
         background: 'linear-gradient(180deg, #070e1a 0%, #0d1829 50%, #070e1a 100%)',
       }}
     >
-      <div className="sticky top-0 h-screen flex items-center overflow-hidden">
+      <div className="relative lg:sticky lg:top-0 lg:h-screen flex items-center py-16 lg:py-0 overflow-x-clip lg:overflow-hidden">
         {/* Background ambient gold lighting */}
         <div className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[550px] h-[550px] rounded-full bg-amber-400/[0.06] blur-3xl" />
         <div className="pointer-events-none absolute left-1/4 top-1/3 w-[450px] h-[450px] rounded-full bg-blue-600/[0.04] blur-3xl" />
@@ -301,7 +300,7 @@ export function ProcessSection() {
 
             {/* RIGHT: Particle Formation Canvas */}
             <div className="flex justify-center items-center py-4">
-              <div className="relative w-full max-w-[460px] aspect-square flex items-center justify-center">
+              <div className="relative w-full max-w-[260px] sm:max-w-[340px] lg:max-w-[460px] aspect-square flex items-center justify-center">
                 {/* Glow ring behind canvas */}
                 <div
                   className="pointer-events-none absolute inset-0 rounded-full"

@@ -133,13 +133,13 @@ export function PinParticleCore() {
 
 export function HeroOrbits() {
   return (
-    <div className="relative w-full max-w-[480px] h-[460px] md:h-[500px] flex items-center justify-center mx-auto select-none">
+    <div className="relative w-full max-w-[480px] h-[340px] sm:h-[440px] md:h-[500px] flex items-center justify-center mx-auto select-none overflow-hidden">
       {/* Background ambient lighting */}
-      <div className="absolute w-[360px] h-[360px] rounded-full bg-brand-600/10 blur-3xl pointer-events-none" />
-      <div className="absolute w-[240px] h-[240px] rounded-full bg-amber-500/10 blur-2xl pointer-events-none" />
+      <div className="absolute w-[320px] sm:w-[360px] h-[320px] sm:h-[360px] rounded-full bg-brand-600/10 blur-3xl pointer-events-none" />
+      <div className="absolute w-[220px] sm:w-[240px] h-[220px] sm:h-[240px] rounded-full bg-amber-500/10 blur-2xl pointer-events-none" />
 
       {/* Orbit Container with origin at center */}
-      <div className="relative w-full h-full flex items-center justify-center scale-[0.82] sm:scale-95 lg:scale-100 transition-transform origin-center">
+      <div className="relative w-full h-full flex items-center justify-center scale-[0.65] sm:scale-[0.88] lg:scale-100 transition-transform origin-center">
 
         {/* 1. DEAD CENTER LOCATION PIN: (left: 50%, top: 50%) with -50% -50% translate */}
         <div

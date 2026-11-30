@@ -142,6 +142,7 @@ export function PlatformsSection() {
     let lastStep = 1;
 
     const onScroll = () => {
+      if (window.innerWidth < 1024) return;
       const track = trackRef.current;
       if (!track) return;
 
@@ -179,6 +180,14 @@ export function PlatformsSection() {
 
   // Jump to step on bar or pill click
   const scrollToStep = (stepIndex: number) => {
+    // On mobile (< 1024px), section is stacked normally (not 460vh sticky), so switch step directly
+    if (window.innerWidth < 1024) {
+      setCurrentStep(stepIndex);
+      setStepFraction(1);
+      targetShiftRef.current = STEPS[stepIndex - 1].targetShift;
+      return;
+    }
+
     const track = trackRef.current;
     if (!track) return;
     const top = track.getBoundingClientRect().top + window.scrollY;
@@ -192,17 +201,17 @@ export function PlatformsSection() {
   return (
     <section
       id="platforms"
-      className="relative select-none"
+      className="platforms-section-bg relative select-none"
       style={{
         background:
           'radial-gradient(ellipse 60% 70% at 72% 50%, rgba(31, 69, 115, 0.45), transparent 70%), linear-gradient(180deg, #0b1626, #102238 50%, #0b1626)',
         boxShadow: 'inset 0 40px 60px -40px rgba(0,0,0,0.5), inset 0 -40px 60px -40px rgba(0,0,0,0.5)',
       }}
     >
-      {/* ── Scroll Track (460vh matching ironleadagency .plat-track) ── */}
-      <div ref={trackRef} className="relative" style={{ height: '460vh' }}>
-        {/* Sticky viewport container (100vh) */}
-        <div className="sticky top-0 h-screen flex items-center overflow-hidden">
+      {/* ── Scroll Track (460vh on desktop, auto height on mobile so nothing cuts off) ── */}
+      <div ref={trackRef} className="relative h-auto lg:h-[460vh]">
+        {/* Sticky viewport container (100vh on desktop, natural flow on mobile) */}
+        <div className="relative lg:sticky lg:top-0 lg:h-screen flex items-center py-16 lg:py-0 overflow-x-clip lg:overflow-hidden">
           {/* Ambient Glows */}
           <div className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[550px] h-[550px] rounded-full bg-amber-400/[0.05] blur-3xl" />
           <div className="pointer-events-none absolute left-1/4 top-1/3 w-[500px] h-[500px] rounded-full bg-blue-600/[0.06] blur-3xl" />
@@ -339,10 +348,8 @@ export function PlatformsSection() {
 
                   {/* Phone Outer Shell */}
                   <div
-                    className="relative select-none overflow-hidden"
+                    className="relative select-none overflow-hidden w-[286px] sm:w-[305px] h-[580px] sm:h-[615px]"
                     style={{
-                      width: 305,
-                      height: 615,
                       padding: 10,
                       background: '#050b15',
                       borderRadius: 48,

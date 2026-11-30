@@ -32,6 +32,8 @@ import {
   UserCheck,
   Play,
   Send,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import { HeroOrbits } from './HeroOrbits';
@@ -836,7 +838,7 @@ function useReveal<T extends HTMLElement>(direction: 'left' | 'right' | 'up' = '
 
 // ─── Header ────────────────────────────────────────────────────────────────
 
-function Header() {
+function Header({ theme, onToggleTheme }: { theme: 'dark' | 'light'; onToggleTheme: () => void }) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -855,13 +857,19 @@ function Header() {
     ['FAQ', '#faq'],
   ];
 
+  const isLight = theme === 'light';
+
   return (
     <header
       className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${
-        scrolled ? 'bg-slate-950/90 backdrop-blur-md border-b border-white/10' : 'bg-transparent'
+        scrolled
+          ? isLight
+            ? 'bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm'
+            : 'bg-slate-950/90 backdrop-blur-md border-b border-white/10'
+          : 'bg-transparent'
       }`}
     >
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 sm:px-5 py-3">
         <a href="#top"><HridoyWordmark /></a>
         <nav className="hidden items-center gap-6 md:flex">
           {links.map(([label, href]) => (
@@ -870,7 +878,21 @@ function Header() {
             </a>
           ))}
         </nav>
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-2.5 md:flex">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={isLight ? 'Switch to dark mode' : 'Switch to white mode'}
+            title={isLight ? 'Switch to Dark Mode' : 'Switch to White Mode'}
+            className={`theme-toggle-btn inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition-all cursor-pointer ${
+              isLight
+                ? 'border-slate-300 bg-slate-900 text-white hover:bg-slate-800 shadow-sm'
+                : 'border-white/20 bg-white/10 text-amber-300 hover:bg-white/20 hover:border-amber-400/50'
+            }`}
+          >
+            {isLight ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+            <span>{isLight ? 'Dark' : 'White'}</span>
+          </button>
           <a href={`tel:${PHONE}`} className="inline-flex items-center gap-2 rounded-full border border-white/20 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-brand-400 hover:text-brand-300">
             <Phone className="h-4 w-4" />
             {PHONE_DISPLAY}
@@ -879,17 +901,31 @@ function Header() {
             WhatsApp
           </a>
         </div>
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="grid h-10 w-10 place-items-center rounded-lg border border-white/20 text-white md:hidden"
-          aria-label="Toggle menu"
-        >
-          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        <div className="flex items-center gap-2 md:hidden">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={isLight ? 'Switch to dark mode' : 'Switch to white mode'}
+            className={`theme-toggle-btn grid h-10 w-10 place-items-center rounded-lg border transition-all cursor-pointer ${
+              isLight
+                ? 'border-slate-300 bg-slate-900 text-white'
+                : 'border-white/20 bg-white/10 text-amber-300'
+            }`}
+          >
+            {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="grid h-10 w-10 place-items-center rounded-lg border border-white/20 text-white"
+            aria-label="Toggle menu"
+          >
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
       {open && (
-        <div className="border-t border-white/10 bg-slate-950/95 backdrop-blur px-5 py-4 md:hidden">
+        <div className={`border-t px-5 py-4 md:hidden backdrop-blur ${isLight ? 'border-slate-200 bg-white/95' : 'border-white/10 bg-slate-950/95'}`}>
           <nav className="flex flex-col gap-3">
             {links.map(([label, href]) => (
               <a key={href} href={href} onClick={() => setOpen(false)} className="text-sm font-medium text-slate-300">
@@ -962,7 +998,7 @@ function Hero({ content }: { content: SiteContent['hero'] }) {
               href="#work"
               className="reveal reveal-up reveal-delay-300 inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur transition-all duration-200 hover:bg-white/10 hover:border-white/30"
             >
-              See How It Works
+              Work Proof
             </a>
           </div>
 
@@ -3037,9 +3073,26 @@ export default function App() {
     return <ProjectDetailsPage project={currentProject} onBack={() => navigateTo('/')} />;
   }
 
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return window.localStorage.getItem('site_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('light-mode', theme === 'light');
+    try {
+      window.localStorage.setItem('site_theme', theme);
+    } catch {}
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
   return (
-    <div className="min-h-screen">
-      <Header />
+    <div className="min-h-screen overflow-x-clip">
+      <Header theme={theme} onToggleTheme={toggleTheme} />
       <main>
         <Hero content={siteContent.hero} />
         <PlatformsMarquee />

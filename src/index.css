@@ -5,9 +5,11 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    overflow-x: clip;
   }
   body {
     @apply bg-slate-950 text-slate-300 font-sans antialiased;
+    overflow-x: clip;
   }
   ::selection {
     @apply bg-brand-500/20 text-brand-900;
@@ -224,4 +226,132 @@
       animation: none !important;
     }
   }
+}
+
+/* ─── White / Light Mode Theme Overrides ──────────────────────────────────── */
+html.light-mode body {
+  background-color: #ffffff !important;
+  color: #334155 !important;
+}
+
+html.light-mode section,
+html.light-mode footer {
+  background-color: #ffffff !important;
+  color: #334155 !important;
+}
+
+html.light-mode .platforms-section-bg {
+  background: radial-gradient(ellipse 60% 70% at 72% 50%, rgba(59, 130, 246, 0.08), transparent 70%),
+    linear-gradient(180deg, #f8fafc, #ffffff 50%, #f8fafc) !important;
+  box-shadow: inset 0 1px 0 rgba(15, 23, 42, 0.06), inset 0 -1px 0 rgba(15, 23, 42, 0.06) !important;
+}
+
+html.light-mode .process-section-bg {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 50%, #ffffff 100%) !important;
+}
+
+html.light-mode .bg-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px) !important;
+}
+
+/* Text readability in White Mode */
+html.light-mode h1,
+html.light-mode h2,
+html.light-mode h3,
+html.light-mode h4,
+html.light-mode .text-white {
+  color: #0f172a !important;
+}
+
+html.light-mode .text-slate-100,
+html.light-mode .text-slate-200,
+html.light-mode .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.light-mode .text-slate-400,
+html.light-mode .text-slate-500 {
+  color: #475569 !important;
+}
+
+html.light-mode .text-amber-400,
+html.light-mode .text-amber-300 {
+  color: #b45309 !important;
+}
+
+/* Preserve white/dark text inside solid colored buttons, badges & theme toggle */
+html.light-mode .bg-brand-500,
+html.light-mode .bg-brand-600,
+html.light-mode .bg-emerald-500,
+html.light-mode .bg-emerald-600,
+html.light-mode .bg-gradient-to-r.from-emerald-500,
+html.light-mode .bg-slate-900.text-white,
+html.light-mode .theme-toggle-btn {
+  color: #ffffff !important;
+}
+
+html.light-mode .bg-brand-500 *,
+html.light-mode .bg-emerald-500 *,
+html.light-mode .bg-gradient-to-r.from-emerald-500 *,
+html.light-mode .theme-toggle-btn * {
+  color: #ffffff !important;
+}
+
+html.light-mode .bg-amber-400,
+html.light-mode .bg-\[\#FFD84D\],
+html.light-mode .bg-amber-400 *,
+html.light-mode .bg-\[\#FFD84D\] * {
+  color: #0f172a !important;
+}
+
+/* Glass cards, form containers, inputs & borders in White Mode */
+html.light-mode .bg-white\/5,
+html.light-mode .bg-white\/\[0\.02\],
+html.light-mode .bg-white\/\[0\.05\],
+html.light-mode .bg-\[\#0d1829\]\/90,
+html.light-mode .bg-\[\#0d1829\]\/95,
+html.light-mode .bg-\[\#0b1220\]\/80,
+html.light-mode .bg-slate-900,
+html.light-mode .bg-slate-950 {
+  background-color: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 6px 24px -6px rgba(15, 23, 42, 0.08) !important;
+}
+
+html.light-mode input,
+html.light-mode textarea,
+html.light-mode .bg-slate-950\/60 {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light-mode input::placeholder,
+html.light-mode textarea::placeholder {
+  color: #64748b !important;
+}
+
+html.light-mode .border-white\/10,
+html.light-mode .border-white\/15,
+html.light-mode .border-white\/20,
+html.light-mode .border-slate-700\/80 {
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+html.light-mode .border-dashed.border-white\/25,
+html.light-mode .border-dashed.border-white\/20,
+html.light-mode .border-dashed.border-white\/15 {
+  border-color: rgba(15, 23, 42, 0.2) !important;
+}
+
+html.light-mode .bg-white\/20 {
+  background-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+/* Keep iPhone mockup screen inside PlatformsSection crisp & original */
+html.light-mode .phone-screen-container,
+html.light-mode .phone-screen-container * {
+  box-shadow: none;
 }
