@@ -46,7 +46,7 @@ const PHONE_DISPLAY = '+880 1785 778 309';
 const BEHANCE = 'https://www.behance.net/ahsanulhaquehridoy';
 const LINKEDIN = 'https://www.linkedin.com/in/ahsanulhaquehridoy';
 const FACEBOOK = 'https://www.facebook.com/share/1Ek2qFzhBm/?mibextid=wwXIfr';
-const UPWORK = 'https://www.upwork.com/freelancers/ahsanulgoogleads';
+const UPWORK = 'https://www.upwork.com/freelancers/~019d372cf6b25da3e1';
 const FIVERR = 'https://www.fiverr.com/s/bd1mmo1?utm_source=CopyLink_Mobile';
 const EMAIL = 'hridoy410103@gmail.com';
 
