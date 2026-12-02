@@ -201,7 +201,7 @@ export function PlatformsSection() {
   return (
     <section
       id="platforms"
-      className="platforms-section-bg relative select-none"
+      className="platforms-section-bg relative select-none overflow-x-clip"
       style={{
         background:
           'radial-gradient(ellipse 60% 70% at 72% 50%, rgba(31, 69, 115, 0.45), transparent 70%), linear-gradient(180deg, #0b1626, #102238 50%, #0b1626)',
@@ -213,8 +213,8 @@ export function PlatformsSection() {
         {/* Sticky viewport container (100vh on desktop, natural flow on mobile) */}
         <div className="relative lg:sticky lg:top-0 lg:h-screen flex items-center py-16 lg:py-0 overflow-x-clip lg:overflow-hidden">
           {/* Ambient Glows */}
-          <div className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[550px] h-[550px] rounded-full bg-amber-400/[0.05] blur-3xl" />
-          <div className="pointer-events-none absolute left-1/4 top-1/3 w-[500px] h-[500px] rounded-full bg-blue-600/[0.06] blur-3xl" />
+          <div className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[280px] sm:w-[550px] h-[280px] sm:h-[550px] rounded-full bg-amber-400/[0.05] blur-3xl" />
+          <div className="pointer-events-none absolute left-1/4 top-1/3 w-[260px] sm:w-[500px] h-[260px] sm:h-[500px] rounded-full bg-blue-600/[0.06] blur-3xl" />
 
           <div className="relative z-10 mx-auto w-full max-w-6xl px-5 sm:px-8 py-6">
             <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-8 lg:gap-14 items-center">

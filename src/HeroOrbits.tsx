@@ -133,7 +133,10 @@ export function PinParticleCore() {
 
 export function HeroOrbits() {
   return (
-    <div className="relative w-full max-w-[480px] h-[340px] sm:h-[440px] md:h-[500px] flex items-center justify-center mx-auto select-none overflow-hidden">
+    <div
+      data-no-reveal="true"
+      className="relative w-full max-w-[480px] h-[340px] sm:h-[440px] md:h-[500px] flex items-center justify-center mx-auto select-none overflow-hidden"
+    >
       {/* Background ambient lighting */}
       <div className="absolute w-[320px] sm:w-[360px] h-[320px] sm:h-[360px] rounded-full bg-brand-600/10 blur-3xl pointer-events-none" />
       <div className="absolute w-[220px] sm:w-[240px] h-[220px] sm:h-[240px] rounded-full bg-amber-500/10 blur-2xl pointer-events-none" />
@@ -164,7 +167,7 @@ export function HeroOrbits() {
             <div className="absolute left-0 top-0 animate-orbit-1-face will-change-transform">
               <a
                 href="#services"
-                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829]/95 px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur transition-all duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829] px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] transition-transform duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
               >
                 <MapPin className="h-3 w-3 text-amber-400 shrink-0" />
                 <span>Maps</span>
@@ -182,7 +185,7 @@ export function HeroOrbits() {
             <div className="absolute left-0 top-0 animate-orbit-1-face will-change-transform">
               <a
                 href="#services"
-                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829]/95 px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur transition-all duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829] px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] transition-transform duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
               >
                 <Search className="h-3 w-3 text-amber-400 shrink-0" />
                 <span>SEO</span>
@@ -206,7 +209,7 @@ export function HeroOrbits() {
             <div className="absolute left-0 top-0 animate-orbit-2-face will-change-transform">
               <a
                 href="#services"
-                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829]/95 px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur transition-all duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829] px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] transition-transform duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
               >
                 <Phone className="h-3 w-3 text-amber-400 shrink-0" />
                 <span>Local Service Ads</span>
@@ -224,7 +227,7 @@ export function HeroOrbits() {
             <div className="absolute left-0 top-0 animate-orbit-2-face will-change-transform">
               <a
                 href="#services"
-                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829]/95 px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur transition-all duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829] px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] transition-transform duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
               >
                 <Target className="h-3 w-3 text-amber-400 shrink-0" />
                 <span>Google Ads</span>
@@ -248,7 +251,7 @@ export function HeroOrbits() {
             <div className="absolute left-0 top-0 animate-orbit-3-face will-change-transform">
               <a
                 href="#services"
-                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829]/95 px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur transition-all duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829] px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] transition-transform duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
               >
                 <Laptop className="h-3 w-3 text-amber-400 shrink-0" />
                 <span>Websites</span>
@@ -266,7 +269,7 @@ export function HeroOrbits() {
             <div className="absolute left-0 top-0 animate-orbit-3-face will-change-transform">
               <a
                 href="#services"
-                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829]/95 px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur transition-all duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700/80 bg-[#0d1829] px-2.5 py-1 text-xs font-bold text-white shadow-[0_4px_16px_rgba(0,0,0,0.6)] transition-transform duration-200 hover:border-amber-400 hover:shadow-[0_0_15px_rgba(250,204,21,0.4)] hover:scale-105"
               >
                 <BarChart3 className="h-3 w-3 text-amber-400 shrink-0" />
                 <span>Lead Tracking</span>

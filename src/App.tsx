@@ -86,6 +86,7 @@ function useScrollRevealObserver(pathname?: string) {
     if (!elements.length) return;
 
     const autoRevealElements = elements.filter((el, index) => {
+      if (el.closest('[data-no-reveal]')) return false;
       if (!el.classList.contains('reveal')) {
         el.classList.add('reveal');
       }
@@ -258,6 +259,29 @@ function loadProjects(): Project[] {
       : [];
   } catch {
     return [];
+  }
+}
+
+const PROJECTS_CACHE_KEY = 'ahsanul_projects_cache_v1';
+
+function loadCachedProjects(): Project[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(PROJECTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map((item, idx) => normalizeProject(item, idx)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedProjects(projects: Project[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(projects));
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -492,7 +516,9 @@ function navigateTo(path: string) {
   if (typeof window === 'undefined') return;
   window.history.scrollRestoration = 'manual';
   window.history.pushState({ path }, '', path);
-  window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  if (!path.startsWith('/project/') && path !== '/') {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }
   window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
 }
 
@@ -504,7 +530,6 @@ function usePathname() {
     window.history.scrollRestoration = 'manual';
     const handlePopstate = () => {
       setPathname(window.location.pathname || '/');
-      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     };
     handlePopstate();
     window.addEventListener('popstate', handlePopstate);
@@ -836,6 +861,53 @@ function useReveal<T extends HTMLElement>(direction: 'left' | 'right' | 'up' = '
   return { ref, shown, hiddenClass };
 }
 
+// ─── Scroll Progress Bar ───────────────────────────────────────────────────
+
+function ScrollProgressBar() {
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let rafId: number | null = null;
+
+    const update = () => {
+      rafId = null;
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = docHeight > 0 ? Math.min(1, Math.max(0, window.scrollY / docHeight)) : 0;
+      if (barRef.current) {
+        barRef.current.style.transform = `scaleX(${progress})`;
+      }
+    };
+
+    const onScroll = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(update);
+      }
+    };
+
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, []);
+
+  return (
+    <div
+      className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-[3px] bg-transparent"
+      aria-hidden="true"
+    >
+      <div
+        ref={barRef}
+        className="h-full w-full origin-left bg-gradient-to-r from-red-500 via-rose-500 to-red-600 shadow-[0_0_10px_rgba(239,68,68,0.7)] will-change-transform"
+        style={{ transform: 'scaleX(0)' }}
+      />
+    </div>
+  );
+}
+
 // ─── Header ────────────────────────────────────────────────────────────────
 
 function Header({ theme, onToggleTheme }: { theme: 'dark' | 'light'; onToggleTheme: () => void }) {
@@ -1080,7 +1152,7 @@ function Hero({ content }: { content: SiteContent['hero'] }) {
 function PlatformsMarquee() {
   const row = [...platforms, ...platforms];
   return (
-    <section className="border-y border-white/10 bg-slate-950 py-8 reveal reveal-up">
+    <section className="overflow-x-clip border-y border-white/10 bg-slate-950 py-8 reveal reveal-up">
       <div className="mx-auto max-w-6xl px-5">
         <p className="mb-5 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 reveal reveal-up reveal-delay-100">
           Platforms I run & optimise
@@ -1168,7 +1240,7 @@ function About({ content }: { content: SiteContent['about'] }) {
   const sectionBg = 'bg-transparent';
 
   return (
-    <section id="about" className={`py-20 md:py-28 ${sectionBg}`}>
+    <section id="about" className={`overflow-x-clip py-20 md:py-28 ${sectionBg}`}>
       <div className="mx-auto max-w-6xl px-5">
         <div className="reveal reveal-up rounded-3xl border border-white/15 bg-white/5 backdrop-blur md:grid md:grid-cols-2">
           <div className="reveal reveal-zoom relative min-h-[400px] bg-slate-800 md:min-h-0">
@@ -1304,8 +1376,7 @@ function Services() {
 
 // ─── Case Studies / Work ───────────────────────────────────────────────────
 
-function Work({ projects }: { projects: Project[] }) {
-  const { ref, shown, hiddenClass } = useReveal<HTMLDivElement>('left');
+function Work({ projects, isLoading = false }: { projects: Project[]; isLoading?: boolean }) {
   const [showAll, setShowAll] = useState(false);
   const featuredProjects = projects.slice(0, 2);
   const visibleProjects = showAll ? projects : featuredProjects;
@@ -1316,12 +1387,7 @@ function Work({ projects }: { projects: Project[] }) {
       <div className="absolute -left-40 top-0 h-96 w-96 rounded-full bg-brand-600/25 blur-3xl" />
       <div className="absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-brand-800/20 blur-3xl" />
 
-      <div
-        ref={ref}
-        className={`relative z-10 mx-auto max-w-6xl px-5 transition-all duration-700 ${
-          shown ? 'opacity-100 translate-y-0 translate-x-0' : `opacity-0 ${hiddenClass}`
-        }`}
-      >
+      <div className="relative z-10 mx-auto max-w-6xl px-5">
         <div className="max-w-2xl">
           <p className="text-sm font-semibold uppercase tracking-wider text-brand-400">Featured Projects</p>
           <h2 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
@@ -1386,6 +1452,22 @@ function Work({ projects }: { projects: Project[] }) {
               </div>
             )}
           </>
+        ) : isLoading ? (
+          <div className="mt-12 grid gap-6 sm:grid-cols-2">
+            {[0, 1].map((idx) => (
+              <div
+                key={idx}
+                className="overflow-hidden rounded-3xl border border-white/10 bg-white/5 animate-pulse"
+              >
+                <div className="h-64 bg-white/10" />
+                <div className="p-6 space-y-3">
+                  <div className="h-5 w-24 rounded-full bg-white/10" />
+                  <div className="h-6 w-3/4 rounded bg-white/10" />
+                  <div className="h-4 w-full rounded bg-white/5" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="mt-12 rounded-3xl border border-white/10 bg-white/5 p-10 text-center">
             <p className="text-lg font-semibold text-white">No projects uploaded yet.</p>
@@ -2196,7 +2278,7 @@ function AdminDashboardPage({
 function WhyMe() {
   const { ref, shown, hiddenClass } = useReveal<HTMLDivElement>('right');
   return (
-    <section id="why" className="py-20 md:py-28">
+    <section id="why" className="overflow-x-clip py-20 md:py-28">
       <div
         ref={ref}
         className={`mx-auto max-w-6xl px-5 transition-all duration-700 ${
@@ -2271,7 +2353,7 @@ function WhyMe() {
 
 function Industries() {
   return (
-    <section className="py-12">
+    <section className="overflow-x-clip py-12">
       <div className="mx-auto max-w-6xl px-5">
         <div className="rounded-3xl border border-white/15 bg-white/5 p-8 backdrop-blur md:p-10">
           <p className="text-center text-sm font-semibold uppercase tracking-wider text-brand-400">
@@ -2342,7 +2424,7 @@ function Reviews() {
 function FAQ() {
   const [open, setOpen] = useState<number | null>(0);
   return (
-    <section id="faq" className="py-20 md:py-28">
+    <section id="faq" className="overflow-x-clip py-20 md:py-28">
       <div className="mx-auto max-w-3xl px-5">
         <div className="text-center">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">FAQ</p>
@@ -2898,13 +2980,42 @@ export default function App() {
   const pathname = usePathname();
   useScrollRevealObserver(pathname);
 
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return window.localStorage.getItem('site_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('light-mode', theme === 'light');
+    try {
+      window.localStorage.setItem('site_theme', theme);
+    } catch {}
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     window.history.scrollRestoration = 'manual';
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+
+    if (pathname.startsWith('/project/')) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+
+    if (pathname.startsWith('/admin')) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
   }, [pathname]);
 
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<Project[]>(() => loadCachedProjects());
+  const [isLoadingProjects, setIsLoadingProjects] = useState<boolean>(() => loadCachedProjects().length === 0);
   const [siteContent, setSiteContent] = useState<SiteContent>(() => loadSiteContent());
   const [adminPassword, setAdminPassword] = useState<string>(() => loadAdminPassword());
   const orderSaveVersionRef = useRef(0);
@@ -2921,16 +3032,21 @@ export default function App() {
           await Promise.all(localProjects.map(saveProjectToDatabase));
           if (active) {
             setProjects(localProjects);
+            saveCachedProjects(localProjects);
             saveProjects([]);
+            setIsLoadingProjects(false);
           }
           return;
         }
 
         setProjects(databaseProjects);
+        saveCachedProjects(databaseProjects);
         saveProjects([]);
+        setIsLoadingProjects(false);
       })
       .catch((error) => {
         console.error('Unable to load projects from Supabase.', error);
+        if (active) setIsLoadingProjects(false);
       });
 
     return () => {
@@ -3018,6 +3134,7 @@ export default function App() {
 
     await Promise.all(orderedProjects.map(saveProjectToDatabase));
     setProjects(orderedProjects);
+    saveCachedProjects(orderedProjects);
   };
 
   const handleReorderProjects = async (reorderedProjects: Project[]) => {
@@ -3025,11 +3142,13 @@ export default function App() {
     const requestVersion = orderSaveVersionRef.current + 1;
     orderSaveVersionRef.current = requestVersion;
     setProjects(reorderedProjects);
+    saveCachedProjects(reorderedProjects);
     try {
       await saveProjectOrderToDatabase(reorderedProjects);
     } catch (error) {
       if (orderSaveVersionRef.current !== requestVersion) return;
       setProjects(previousProjects);
+      saveCachedProjects(previousProjects);
       throw error;
     }
   };
@@ -3045,10 +3164,12 @@ export default function App() {
     await saveProjectOrderToDatabase(remainingProjects);
     await deleteProjectFromDatabase(id);
     setProjects(remainingProjects);
+    saveCachedProjects(remainingProjects);
   };
 
   const projectId = pathname.startsWith('/project/') ? pathname.replace('/project/', '') : undefined;
   const currentProject = projectId ? projects.find((project) => project.id === projectId) : undefined;
+  const isProjectModalOpen = pathname.startsWith('/project/');
 
   if (pathname.startsWith('/admin')) {
     if (!isAdmin) {
@@ -3069,31 +3190,11 @@ export default function App() {
     );
   }
 
-  if (pathname.startsWith('/project/')) {
-    return <ProjectDetailsPage project={currentProject} onBack={() => navigateTo('/')} />;
-  }
-
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try {
-      return window.localStorage.getItem('site_theme') === 'light' ? 'light' : 'dark';
-    } catch {
-      return 'dark';
-    }
-  });
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('light-mode', theme === 'light');
-    try {
-      window.localStorage.setItem('site_theme', theme);
-    } catch {}
-  }, [theme]);
-
-  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-
   return (
     <div className="min-h-screen overflow-x-clip">
+      <ScrollProgressBar />
       <Header theme={theme} onToggleTheme={toggleTheme} />
-      <main>
+      <main className="overflow-x-clip">
         <Hero content={siteContent.hero} />
         <PlatformsMarquee />
         <VideoIntro />
@@ -3109,7 +3210,7 @@ export default function App() {
         <About content={siteContent.about} />
         <ProcessSection />
         <Services />
-        <Work projects={projects} />
+        <Work projects={projects} isLoading={isLoadingProjects} />
         <QuoteFormSection
           id="work-quote"
           badge="Get Started"
@@ -3124,6 +3225,11 @@ export default function App() {
         <Contact />
       </main>
       <Footer />
+      {isProjectModalOpen && (
+        <div className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950">
+          <ProjectDetailsPage project={currentProject} onBack={() => navigateTo('/')} />
+        </div>
+      )}
     </div>
   );
 }

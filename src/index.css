@@ -6,10 +6,16 @@
   html {
     scroll-behavior: smooth;
     overflow-x: clip;
+    overscroll-behavior-x: none;
+    max-width: 100%;
+    width: 100%;
   }
   body {
     @apply bg-slate-950 text-slate-300 font-sans antialiased;
     overflow-x: clip;
+    overscroll-behavior-x: none;
+    max-width: 100%;
+    width: 100%;
   }
   ::selection {
     @apply bg-brand-500/20 text-brand-900;
@@ -51,6 +57,12 @@
   }
   .reveal-right {
     transform: translateX(36px);
+  }
+  @media (max-width: 767px) {
+    .reveal-left,
+    .reveal-right {
+      transform: translateY(20px);
+    }
   }
   .reveal-up {
     transform: translateY(28px);

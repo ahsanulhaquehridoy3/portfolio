@@ -129,14 +129,16 @@ export function ProcessSection() {
     }, 4500);
   };
 
-  // Canvas particle animation
+  // Canvas particle animation (only runs while ProcessSection is near/in viewport)
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const section = sectionRef.current;
+    if (!canvas || !section) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animId: number;
+    let animId: number | null = null;
+    let isVisible = false;
 
     const shapesData = {
       search: generateShapePoints('search', PARTICLE_COUNT),
@@ -218,13 +220,26 @@ export function ProcessSection() {
         ctx.fill();
       }
 
-      animId = requestAnimationFrame(render);
+      animId = isVisible ? requestAnimationFrame(render) : null;
     };
 
-    animId = requestAnimationFrame(render);
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible && animId === null) {
+          animId = requestAnimationFrame(render);
+        } else if (!isVisible && animId !== null) {
+          cancelAnimationFrame(animId);
+          animId = null;
+        }
+      },
+      { rootMargin: '200px 0px' }
+    );
+    observer.observe(section);
 
     return () => {
-      cancelAnimationFrame(animId);
+      observer.disconnect();
+      if (animId !== null) cancelAnimationFrame(animId);
       window.removeEventListener('resize', resize);
     };
   }, [activeStep]);
@@ -233,15 +248,15 @@ export function ProcessSection() {
     <section
       ref={sectionRef}
       id="process"
-      className="process-section-bg relative min-h-0 lg:min-h-[180vh]"
+      className="process-section-bg relative min-h-0 lg:min-h-[180vh] overflow-x-clip"
       style={{
         background: 'linear-gradient(180deg, #070e1a 0%, #0d1829 50%, #070e1a 100%)',
       }}
     >
       <div className="relative lg:sticky lg:top-0 lg:h-screen flex items-center py-16 lg:py-0 overflow-x-clip lg:overflow-hidden">
         {/* Background ambient gold lighting */}
-        <div className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[550px] h-[550px] rounded-full bg-amber-400/[0.06] blur-3xl" />
-        <div className="pointer-events-none absolute left-1/4 top-1/3 w-[450px] h-[450px] rounded-full bg-blue-600/[0.04] blur-3xl" />
+        <div className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[280px] sm:w-[550px] h-[280px] sm:h-[550px] rounded-full bg-amber-400/[0.06] blur-3xl" />
+        <div className="pointer-events-none absolute left-1/4 top-1/3 w-[240px] sm:w-[450px] h-[240px] sm:h-[450px] rounded-full bg-blue-600/[0.04] blur-3xl" />
 
         <div className="relative z-10 mx-auto w-full max-w-6xl px-5 py-6 sm:py-10">
           <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-8 lg:gap-14 items-center">
