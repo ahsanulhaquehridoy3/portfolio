@@ -78,6 +78,7 @@ export function PlatformsSection() {
   const [isTapActive, setIsTapActive] = useState(false);
 
   const trackRef = useRef<HTMLDivElement>(null);
+  const mobileTrackRef = useRef<HTMLDivElement>(null);
   const serpRef = useRef<HTMLDivElement>(null);
   const block1Ref = useRef<HTMLDivElement>(null);
   const block2Ref = useRef<HTMLDivElement>(null);
@@ -171,55 +172,157 @@ export function PlatformsSection() {
     return () => document.removeEventListener('click', onAnchorClick, true);
   }, []);
 
-  // Mobile (< 1024px): Smooth native sticky scroll-story (zero Chrome lag, zero preventDefault)
+  // Mobile (< 1024px): Zero-jitter 1-swipe = 1-step + catches momentum entering from above or returning from below
   useEffect(() => {
-    const onMobileScroll = () => {
+    let touchStartY = 0;
+    let touchHandled = false;
+    let lastTouchStepTime = 0;
+    let mobileBypassUntil = 0;
+    let mobileHoldUntil = 0;
+    let mobileHoldY = 0;
+    let prevTop: number | null = null;
+    let prevBottom: number | null = null;
+
+    const lockPhoneOnScreen = (rectTop: number) => {
+      const targetY = Math.max(0, window.scrollY + rectTop - 68);
+      mobileHoldY = targetY;
+      mobileHoldUntil = Date.now() + 380;
+      window.scrollTo({ top: targetY, behavior: 'auto' });
+      return targetY;
+    };
+
+    const onMobileScrollCatch = () => {
       if (window.innerWidth >= 1024) return;
-      const track = trackRef.current;
-      if (!track) return;
+      const mTrack = mobileTrackRef.current;
+      if (!mTrack) return;
 
-      const r = track.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const travel = r.height - vh;
-      if (travel <= 0) return;
-
-      if (r.top >= 0) {
-        if (stepRef.current !== 1) goToStep(1, true);
+      const now = Date.now();
+      if (now < mobileBypassUntil) {
+        const rBypass = mTrack.getBoundingClientRect();
+        prevTop = rBypass.top;
+        prevBottom = rBypass.bottom;
         return;
       }
-      if (r.bottom <= vh) {
+
+      // Hold position steady against residual iOS momentum frames
+      if (now < mobileHoldUntil) {
+        if (Math.abs(window.scrollY - mobileHoldY) > 4) {
+          window.scrollTo({ top: mobileHoldY, behavior: 'auto' });
+        }
+        return;
+      }
+
+      const r = mTrack.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const pTop = prevTop;
+      const pBottom = prevBottom;
+      prevTop = r.top;
+      prevBottom = r.bottom;
+
+      if (r.bottom < -30) {
         if (stepRef.current !== N) goToStep(N, true);
         return;
       }
+      if (r.top > vh + 30) {
+        if (stepRef.current !== 1) goToStep(1, true);
+        return;
+      }
 
-      const progress = Math.max(0, Math.min(0.9999, -r.top / travel));
-      const f = progress * N;
-      const step = Math.min(N, Math.floor(f) + 1);
-      const frac = f - (step - 1);
+      if (now < bypassLockUntilRef.current || pTop === null || pBottom === null) {
+        return;
+      }
 
-      setStepFraction(frac);
-      targetShiftRef.current = shiftAt(f);
+      // Entering from ABOVE -> stop momentum & hold phone+pills cleanly at Step 1
+      if (pTop > 110 && r.top <= 110) {
+        lastTouchStepTime = now;
+        lockPhoneOnScreen(r.top);
+        prevTop = 68;
+        prevBottom = 68 + r.height;
+        goToStep(1);
+        return;
+      }
 
-      if (step !== stepRef.current) {
-        stepRef.current = step;
-        setCurrentStep(step);
-        if (step === 1) triggerTap(block1Ref.current);
-        else if (step === 2) triggerTap(block2Ref.current);
-        else if (step === 3) triggerTap(block3Ref.current);
-        else if (step === 4) triggerTap(block4Ref.current);
-        else if (step === 5) triggerTap(callBtnRef.current, -10);
+      // Returning from BELOW -> stop momentum & hold phone+pills cleanly at Step 5
+      if (pBottom < vh - 20 && r.bottom >= vh - 20) {
+        lastTouchStepTime = now;
+        lockPhoneOnScreen(r.top);
+        prevTop = 68;
+        prevBottom = 68 + r.height;
+        goToStep(N);
       }
     };
 
-    window.addEventListener('scroll', onMobileScroll, { passive: true });
-    onMobileScroll();
-    return () => window.removeEventListener('scroll', onMobileScroll);
+    const onTouchStart = (e: TouchEvent) => {
+      if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
+      const mTrack = mobileTrackRef.current;
+      if (!mTrack) return;
+      const target = e.target as HTMLElement | null;
+      if (!target || !mTrack.contains(target)) return;
+
+      touchStartY = e.touches[0].clientY;
+      touchHandled = false;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (window.innerWidth >= 1024 || touchHandled || e.touches.length !== 1) return;
+      const mTrack = mobileTrackRef.current;
+      if (!mTrack) return;
+      const target = e.target as HTMLElement | null;
+      if (!target || !mTrack.contains(target)) return;
+
+      const dy = touchStartY - e.touches[0].clientY; // >0 = swipe up (scroll down)
+      if (Math.abs(dy) < 20) return;
+
+      const now = Date.now();
+      if (now - lastTouchStepTime < 300) {
+        touchHandled = true;
+        return;
+      }
+
+      touchHandled = true;
+      lastTouchStepTime = now;
+      const goingDown = dy > 0;
+
+      if (goingDown) {
+        if (stepRef.current < N) {
+          goToStep(stepRef.current + 1);
+        } else {
+          mobileBypassUntil = now + 1000;
+          const r = mTrack.getBoundingClientRect();
+          window.scrollTo({
+            top: window.scrollY + r.bottom + 16,
+            behavior: 'smooth',
+          });
+        }
+      } else {
+        if (stepRef.current > 1) {
+          goToStep(stepRef.current - 1);
+        } else {
+          mobileBypassUntil = now + 1000;
+          const r = mTrack.getBoundingClientRect();
+          window.scrollTo({
+            top: Math.max(0, window.scrollY + r.top - window.innerHeight * 0.72),
+            behavior: 'smooth',
+          });
+        }
+      }
+    };
+
+    window.addEventListener('scroll', onMobileScrollCatch, { passive: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', onMobileScrollCatch);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+    };
   }, []);
 
-  // Desktop (>= 1024px): Unbreakable 260vh sticky runway + 1 Scroll = 1 Step
+  // Desktop (>= 1024px): Instant 1-scroll = 1-step (no swallowed entry scrolls)
   useEffect(() => {
-    const STEP_COOLDOWN_MS = 460;
-    const BOUNDARY_GRACE_MS = 420;
+    const STEP_COOLDOWN_MS = 220;
+    const BOUNDARY_GRACE_MS = 240;
     let prevTop: number | null = null;
     let prevBottom: number | null = null;
 
@@ -256,10 +359,9 @@ export function PlatformsSection() {
 
       if (now < bypassLockUntilRef.current || pTop === null || pBottom === null) return;
 
-      // Crossed into sticky zone from ABOVE -> lock cleanly at top edge on Step 1
+      // Crossed into sticky zone from ABOVE -> lock cleanly at Step 1 (ready for next scroll immediately)
       if (pTop > 2 && r.top <= 2) {
-        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+        cooldownUntilRef.current = now + 120;
         window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
         prevTop = -40;
         prevBottom = vh + travel - 40;
@@ -267,10 +369,9 @@ export function PlatformsSection() {
         return;
       }
 
-      // Crossed into sticky zone from BELOW -> lock cleanly at bottom edge on Step 5
+      // Crossed into sticky zone from BELOW -> lock cleanly at Step 5 (ready for next scroll immediately)
       if (pBottom < vh - 2 && r.bottom >= vh - 2) {
-        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+        cooldownUntilRef.current = now + 120;
         window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
         prevTop = -(travel - 40);
         prevBottom = vh + 40;
@@ -290,10 +391,8 @@ export function PlatformsSection() {
       const now = Date.now();
       const goingDown = delta > 0;
 
-      // Catch entering from ABOVE (r.top <= 35% vh) or returning from BELOW (r.bottom >= 45% vh)
-      // directly inside wheel with preventDefault() so Chrome compositor never overshoots!
       const canCatchGoingDown = goingDown && r.top <= vh * 0.35 && r.bottom >= vh - 4;
-      const canCatchGoingUp = !goingDown && r.top <= 4 && r.bottom >= vh * 0.45;
+      const canCatchGoingUp = !goingDown && r.top <= 4 && r.bottom >= 140;
       if (!canCatchGoingDown && !canCatchGoingUp) return;
 
       if (now < boundaryGraceUntilRef.current) {
@@ -305,9 +404,8 @@ export function PlatformsSection() {
       if (goingDown && r.top > 4) {
         e.preventDefault();
         if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-          window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
+          cooldownUntilRef.current = now + 150;
+          window.scrollTo({ top: trackTop + 8, behavior: 'auto' });
           goToStep(1);
         }
         return;
@@ -317,9 +415,8 @@ export function PlatformsSection() {
       if (!goingDown && r.bottom < vh - 4) {
         e.preventDefault();
         if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-          window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
+          cooldownUntilRef.current = now + 150;
+          window.scrollTo({ top: trackTop + travel - 8, behavior: 'auto' });
           goToStep(N);
         }
         return;
@@ -331,8 +428,8 @@ export function PlatformsSection() {
           cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
           const next = stepRef.current + 1;
           if (next === N) {
-            boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-            window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
+            boundaryGraceUntilRef.current = now + 140;
+            window.scrollTo({ top: trackTop + travel - 2, behavior: 'auto' });
           } else {
             window.scrollTo({ top: trackTop + travel * 0.5, behavior: 'auto' });
           }
@@ -344,8 +441,8 @@ export function PlatformsSection() {
           cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
           const next = stepRef.current - 1;
           if (next === 1) {
-            boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-            window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
+            boundaryGraceUntilRef.current = now + 140;
+            window.scrollTo({ top: trackTop + 2, behavior: 'auto' });
           } else {
             window.scrollTo({ top: trackTop + travel * 0.5, behavior: 'auto' });
           }
@@ -365,17 +462,6 @@ export function PlatformsSection() {
 
   // Jump directly to step on progress bar or pill click
   const scrollToStep = (stepIndex: number) => {
-    if (window.innerWidth < 1024) {
-      const track = trackRef.current;
-      if (track) {
-        const top = track.getBoundingClientRect().top + window.scrollY;
-        const travel = track.offsetHeight - window.innerHeight;
-        if (travel > 0) {
-          const targetY = top + (travel * (stepIndex - 0.5)) / N;
-          window.scrollTo({ top: targetY, behavior: 'smooth' });
-        }
-      }
-    }
     goToStep(stepIndex);
   };
 
@@ -384,16 +470,16 @@ export function PlatformsSection() {
   return (
     <section
       id="platforms"
-      className="platforms-section-bg relative select-none overflow-x-clip"
+      className="platforms-section-bg relative select-none lg:overflow-x-clip"
       style={{
         background:
           'radial-gradient(ellipse 60% 70% at 72% 50%, rgba(31, 69, 115, 0.45), transparent 70%), linear-gradient(180deg, #0b1626, #102238 50%, #0b1626)',
         boxShadow: 'inset 0 40px 60px -40px rgba(0,0,0,0.5), inset 0 -40px 60px -40px rgba(0,0,0,0.5)',
       }}
     >
-      {/* ── Sticky Runway: 260vh on both mobile & desktop ── */}
-      <div ref={trackRef} className="relative h-[260vh]">
-        <div className="sticky top-0 min-h-[100svh] lg:h-screen w-full flex items-center py-6 lg:py-0 overflow-x-clip">
+      {/* ── Normal fast container on Mobile, 260vh Sticky Runway on Desktop ── */}
+      <div ref={trackRef} className="relative h-auto lg:h-[260vh]">
+        <div className="relative lg:sticky lg:top-0 lg:h-screen w-full flex items-center py-10 lg:py-0 lg:overflow-x-clip">
           {/* Ambient Glows */}
           <div className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[280px] sm:w-[550px] h-[280px] sm:h-[550px] rounded-full bg-amber-400/[0.05] blur-3xl" />
           <div className="pointer-events-none absolute left-1/4 top-1/3 w-[260px] sm:w-[500px] h-[260px] sm:h-[500px] rounded-full bg-blue-600/[0.06] blur-3xl" />
@@ -498,8 +584,8 @@ export function PlatformsSection() {
                   })}
                 </div>
 
-                {/* Bottom Pill Switcher (as in user screenshot) */}
-                <div className="mt-6 flex flex-wrap gap-2">
+                {/* Desktop Bottom Pill Switcher */}
+                <div className="mt-6 hidden lg:flex flex-wrap gap-2">
                   {STEPS.map((s) => (
                     <button
                       key={s.id}
@@ -516,9 +602,27 @@ export function PlatformsSection() {
                 </div>
               </div>
 
-              {/* ── RIGHT: iPhone Mockup with Continuous SERP & Tap ── */}
-              <div className="flex justify-center items-center py-0 lg:py-2 h-[425px] sm:h-[540px] lg:h-auto">
-                <div className="relative scale-[0.68] sm:scale-[0.86] lg:scale-100 origin-center">
+              {/* ── RIGHT: iPhone Mockup with Continuous SERP & Tap (1-swipe = 1-step on Mobile) ── */}
+              <div ref={mobileTrackRef} className="relative h-auto touch-none lg:touch-auto">
+                <div className="flex flex-col justify-center items-center py-2 lg:py-2">
+                  {/* Mobile Top Pill Switcher (pinned right above full-size phone) */}
+                  <div className="mb-2 flex lg:hidden flex-wrap justify-center gap-1.5">
+                    {STEPS.map((s) => (
+                      <button
+                        key={s.id}
+                        onClick={() => scrollToStep(s.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[10.5px] font-semibold transition-all duration-200 border cursor-pointer ${
+                          s.id === currentStep
+                            ? 'bg-[#FFD84D] text-slate-950 border-[#FFD84D] shadow-[0_0_15px_rgba(255,216,77,0.38)] font-bold'
+                            : 'border-white/10 text-slate-400 bg-white/5 hover:border-amber-400/40 hover:text-white'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative origin-center">
                   {/* Gold ambient radial background */}
                   <div
                     className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[160%] aspect-square rounded-full"
@@ -528,9 +632,9 @@ export function PlatformsSection() {
                     }}
                   />
 
-                  {/* Phone Outer Shell (always full 305x615 proportions, scaled cleanly on mobile) */}
+                  {/* Phone Outer Shell (full 305x615 on sm+, 305x540 on compact phones so sticky never exceeds iOS svh) */}
                   <div
-                    className="relative select-none overflow-hidden w-[305px] h-[615px]"
+                    className="relative select-none overflow-hidden w-[305px] h-[540px] sm:h-[615px]"
                     style={{
                       padding: 10,
                       background: '#050b15',
@@ -786,6 +890,7 @@ export function PlatformsSection() {
                     </div>
                   </div>
                 </div>
+              </div>
               </div>
             </div>
           </div>

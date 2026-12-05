@@ -113,11 +113,52 @@ export function ProcessSection() {
     return () => document.removeEventListener('click', onAnchorClick, true);
   }, []);
 
-  // Desktop (>= 1024px): Unbreakable 220vh sticky runway + 1 Scroll = 1 Step (up & down)
+  // Mobile (< 1024px): Auto-play steps 1->2->3 smoothly while visible + click card to pause
+  const mobilePausedRef = useRef(false);
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let isVisible = false;
+
+    const startCycle = () => {
+      if (timer || window.innerWidth >= 1024 || !isVisible || mobilePausedRef.current) return;
+      timer = setInterval(() => {
+        if (window.innerWidth >= 1024 || mobilePausedRef.current) return;
+        const next = (stepRef.current % STEPS.length) + 1;
+        stepRef.current = next;
+        setActiveStep(next);
+      }, 2800);
+    };
+
+    const stopCycle = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isVisible = entry.isIntersecting;
+        if (isVisible) startCycle();
+        else stopCycle();
+      },
+      { threshold: 0.25 }
+    );
+    observer.observe(section);
+
+    return () => {
+      observer.disconnect();
+      stopCycle();
+    };
+  }, []);
+
+  // Desktop (>= 1024px): Instant 1 Scroll = 1 Step (no extra scrolls needed)
   useEffect(() => {
     const TOTAL = STEPS.length;
-    const STEP_COOLDOWN_MS = 460;
-    const BOUNDARY_GRACE_MS = 420;
+    const STEP_COOLDOWN_MS = 220;
     let prevTop: number | null = null;
     let prevBottom: number | null = null;
 
@@ -160,24 +201,22 @@ export function ProcessSection() {
 
       if (now < bypassLockUntilRef.current || pTop === null || pBottom === null) return;
 
-      // Entered from ABOVE -> lock at top edge on Step 1
+      // Entered from ABOVE -> lock cleanly at Step 1
       if (pTop > 2 && r.top <= 2) {
-        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-        window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
-        prevTop = -40;
-        prevBottom = vh + travel - 40;
+        cooldownUntilRef.current = now + 150;
+        window.scrollTo({ top: trackTop + 8, behavior: 'auto' });
+        prevTop = -8;
+        prevBottom = vh + travel - 8;
         goToStep(1);
         return;
       }
 
-      // Entered from BELOW -> lock at bottom edge on Step 3
+      // Entered from BELOW -> lock cleanly at Step 3
       if (pBottom < vh - 2 && r.bottom >= vh - 2) {
-        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-        window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
-        prevTop = -(travel - 40);
-        prevBottom = vh + 40;
+        cooldownUntilRef.current = now + 150;
+        window.scrollTo({ top: trackTop + travel - 8, behavior: 'auto' });
+        prevTop = -(travel - 8);
+        prevBottom = vh + 8;
         goToStep(TOTAL);
       }
     };
@@ -195,7 +234,7 @@ export function ProcessSection() {
       const goingDown = delta > 0;
 
       const canCatchGoingDown = goingDown && r.top <= vh * 0.35 && r.bottom >= vh - 4;
-      const canCatchGoingUp = !goingDown && r.top <= 4 && r.bottom >= vh * 0.45;
+      const canCatchGoingUp = !goingDown && r.top <= 4 && r.bottom >= 140;
       if (!canCatchGoingDown && !canCatchGoingUp) return;
 
       if (now < boundaryGraceUntilRef.current) {
@@ -206,9 +245,8 @@ export function ProcessSection() {
       if (goingDown && r.top > 4) {
         e.preventDefault();
         if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-          window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
+          cooldownUntilRef.current = now + 150;
+          window.scrollTo({ top: trackTop + 8, behavior: 'auto' });
           goToStep(1);
         }
         return;
@@ -217,9 +255,8 @@ export function ProcessSection() {
       if (!goingDown && r.bottom < vh - 4) {
         e.preventDefault();
         if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-          window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
+          cooldownUntilRef.current = now + 150;
+          window.scrollTo({ top: trackTop + travel - 8, behavior: 'auto' });
           goToStep(TOTAL);
         }
         return;
@@ -231,8 +268,8 @@ export function ProcessSection() {
           cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
           const next = stepRef.current + 1;
           if (next === TOTAL) {
-            boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-            window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
+            boundaryGraceUntilRef.current = now + 140;
+            window.scrollTo({ top: trackTop + travel - 2, behavior: 'auto' });
           } else {
             window.scrollTo({ top: trackTop + travel * 0.5, behavior: 'auto' });
           }
@@ -244,8 +281,8 @@ export function ProcessSection() {
           cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
           const next = stepRef.current - 1;
           if (next === 1) {
-            boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-            window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
+            boundaryGraceUntilRef.current = now + 140;
+            window.scrollTo({ top: trackTop + 2, behavior: 'auto' });
           } else {
             window.scrollTo({ top: trackTop + travel * 0.5, behavior: 'auto' });
           }
@@ -264,6 +301,7 @@ export function ProcessSection() {
   }, []);
 
   const handleStepClick = (id: number) => {
+    mobilePausedRef.current = true;
     stepRef.current = id;
     setActiveStep(id);
   };
