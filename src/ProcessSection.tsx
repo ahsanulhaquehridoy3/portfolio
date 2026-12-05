@@ -93,40 +93,179 @@ function generateShapePoints(shape: 'search' | 'target' | 'bars', count: number)
 
 export function ProcessSection() {
   const [activeStep, setActiveStep] = useState(1);
-  const [manualStep, setManualStep] = useState<number | null>(null);
 
   const sectionRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const manualTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stepRef = useRef(1);
+  const cooldownUntilRef = useRef(0);
+  const boundaryGraceUntilRef = useRef(0);
+  const bypassLockUntilRef = useRef(0);
 
-  // Scroll detection to update active step
+  // Bypass section snap when user clicks any anchor link (#work, #about, #contact, etc.)
   useEffect(() => {
-    const handleScroll = () => {
-      if (window.innerWidth < 1024 || manualStep !== null) return;
-      const section = sectionRef.current;
-      if (!section) return;
+    const onAnchorClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('a[href^="#"]')) {
+        bypassLockUntilRef.current = Date.now() + 1400;
+      }
+    };
+    document.addEventListener('click', onAnchorClick, true);
+    return () => document.removeEventListener('click', onAnchorClick, true);
+  }, []);
 
-      const rect = section.getBoundingClientRect();
-      const travel = section.offsetHeight - window.innerHeight;
-      if (travel <= 0) return;
+  // Desktop (>= 1024px): Unbreakable 220vh sticky runway + 1 Scroll = 1 Step (up & down)
+  useEffect(() => {
+    const TOTAL = STEPS.length;
+    const STEP_COOLDOWN_MS = 460;
+    const BOUNDARY_GRACE_MS = 420;
+    let prevTop: number | null = null;
+    let prevBottom: number | null = null;
 
-      const progress = Math.max(0, Math.min(1, -rect.top / travel));
-      const stepIdx = Math.min(STEPS.length - 1, Math.floor(progress * STEPS.length));
-      setActiveStep(stepIdx + 1);
+    const goToStep = (next: number) => {
+      const clamped = Math.max(1, Math.min(TOTAL, next));
+      stepRef.current = clamped;
+      setActiveStep(clamped);
     };
 
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [manualStep]);
+    const getMetrics = () => {
+      const section = sectionRef.current;
+      if (!section) return null;
+      const r = section.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const trackTop = r.top + window.scrollY;
+      const travel = section.offsetHeight - vh;
+      return { r, vh, trackTop, travel };
+    };
+
+    const onDesktopScroll = () => {
+      if (window.innerWidth < 1024) return;
+      const m = getMetrics();
+      if (!m || m.travel <= 0) return;
+
+      const { r, vh, trackTop, travel } = m;
+      const now = Date.now();
+      const pTop = prevTop;
+      const pBottom = prevBottom;
+      prevTop = r.top;
+      prevBottom = r.bottom;
+
+      if (r.bottom < -20) {
+        if (stepRef.current !== TOTAL) goToStep(TOTAL);
+        return;
+      }
+      if (r.top > vh + 20) {
+        if (stepRef.current !== 1) goToStep(1);
+        return;
+      }
+
+      if (now < bypassLockUntilRef.current || pTop === null || pBottom === null) return;
+
+      // Entered from ABOVE -> lock at top edge on Step 1
+      if (pTop > 2 && r.top <= 2) {
+        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+        window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
+        prevTop = -40;
+        prevBottom = vh + travel - 40;
+        goToStep(1);
+        return;
+      }
+
+      // Entered from BELOW -> lock at bottom edge on Step 3
+      if (pBottom < vh - 2 && r.bottom >= vh - 2) {
+        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+        window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
+        prevTop = -(travel - 40);
+        prevBottom = vh + 40;
+        goToStep(TOTAL);
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (window.innerWidth < 1024 || Date.now() < bypassLockUntilRef.current) return;
+      const m = getMetrics();
+      if (!m || m.travel <= 0) return;
+
+      const { r, vh, trackTop, travel } = m;
+      const delta = e.deltaY;
+      if (Math.abs(delta) < 3) return;
+
+      const now = Date.now();
+      const goingDown = delta > 0;
+
+      const canCatchGoingDown = goingDown && r.top <= vh * 0.35 && r.bottom >= vh - 4;
+      const canCatchGoingUp = !goingDown && r.top <= 4 && r.bottom >= vh * 0.45;
+      if (!canCatchGoingDown && !canCatchGoingUp) return;
+
+      if (now < boundaryGraceUntilRef.current) {
+        e.preventDefault();
+        return;
+      }
+
+      if (goingDown && r.top > 4) {
+        e.preventDefault();
+        if (now >= cooldownUntilRef.current) {
+          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+          window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
+          goToStep(1);
+        }
+        return;
+      }
+
+      if (!goingDown && r.bottom < vh - 4) {
+        e.preventDefault();
+        if (now >= cooldownUntilRef.current) {
+          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+          window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
+          goToStep(TOTAL);
+        }
+        return;
+      }
+
+      if (goingDown && stepRef.current < TOTAL) {
+        e.preventDefault();
+        if (now >= cooldownUntilRef.current) {
+          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+          const next = stepRef.current + 1;
+          if (next === TOTAL) {
+            boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+            window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
+          } else {
+            window.scrollTo({ top: trackTop + travel * 0.5, behavior: 'auto' });
+          }
+          goToStep(next);
+        }
+      } else if (!goingDown && stepRef.current > 1) {
+        e.preventDefault();
+        if (now >= cooldownUntilRef.current) {
+          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+          const next = stepRef.current - 1;
+          if (next === 1) {
+            boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+            window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
+          } else {
+            window.scrollTo({ top: trackTop + travel * 0.5, behavior: 'auto' });
+          }
+          goToStep(next);
+        }
+      }
+    };
+
+    window.addEventListener('scroll', onDesktopScroll, { passive: true });
+    window.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      window.removeEventListener('scroll', onDesktopScroll);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }, []);
 
   const handleStepClick = (id: number) => {
+    stepRef.current = id;
     setActiveStep(id);
-    setManualStep(id);
-    if (manualTimerRef.current) clearTimeout(manualTimerRef.current);
-    manualTimerRef.current = setTimeout(() => {
-      setManualStep(null);
-    }, 4500);
   };
 
   // Canvas particle animation (only runs while ProcessSection is near/in viewport)
@@ -248,7 +387,7 @@ export function ProcessSection() {
     <section
       ref={sectionRef}
       id="process"
-      className="process-section-bg relative min-h-0 lg:min-h-[180vh] overflow-x-clip"
+      className="process-section-bg relative min-h-0 lg:min-h-[220vh] overflow-x-clip"
       style={{
         background: 'linear-gradient(180deg, #070e1a 0%, #0d1829 50%, #070e1a 100%)',
       }}

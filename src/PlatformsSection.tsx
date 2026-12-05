@@ -89,6 +89,10 @@ export function PlatformsSection() {
   const targetShiftRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const tapTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stepRef = useRef(1);
+  const cooldownUntilRef = useRef(0);
+  const boundaryGraceUntilRef = useRef(0);
+  const bypassLockUntilRef = useRef(0);
 
   // Inertial continuous SERP scrubbing matching home-motion.js (0.14 lerp factor)
   useEffect(() => {
@@ -137,34 +141,68 @@ export function PlatformsSection() {
     }, 450);
   };
 
-  // Scroll story handler
-  useEffect(() => {
-    let lastStep = 1;
+  // Advance or jump cleanly to a specific step (1..5)
+  const goToStep = (stepIndex: number, silent = false) => {
+    const clamped = Math.max(1, Math.min(N, stepIndex));
+    stepRef.current = clamped;
+    setCurrentStep(clamped);
+    setStepFraction(1);
+    targetShiftRef.current = STEPS[clamped - 1].targetShift;
 
-    const onScroll = () => {
-      if (window.innerWidth < 1024) return;
+    if (!silent) {
+      if (clamped === 1) triggerTap(block1Ref.current);
+      else if (clamped === 2) triggerTap(block2Ref.current);
+      else if (clamped === 3) triggerTap(block3Ref.current);
+      else if (clamped === 4) triggerTap(block4Ref.current);
+      else if (clamped === 5) triggerTap(callBtnRef.current, -10);
+    }
+  };
+
+  // Bypass section snap when user clicks any anchor link (#work, #about, #contact, etc.)
+  useEffect(() => {
+    const onAnchorClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest('a[href^="#"]');
+      if (anchor) {
+        bypassLockUntilRef.current = Date.now() + 1400;
+      }
+    };
+    document.addEventListener('click', onAnchorClick, true);
+    return () => document.removeEventListener('click', onAnchorClick, true);
+  }, []);
+
+  // Mobile (< 1024px): Smooth native sticky scroll-story (zero Chrome lag, zero preventDefault)
+  useEffect(() => {
+    const onMobileScroll = () => {
+      if (window.innerWidth >= 1024) return;
       const track = trackRef.current;
       if (!track) return;
 
       const r = track.getBoundingClientRect();
-      const travel = r.height - window.innerHeight;
+      const vh = window.innerHeight;
+      const travel = r.height - vh;
       if (travel <= 0) return;
 
-      // Fraction from 0 to 4.9999
+      if (r.top >= 0) {
+        if (stepRef.current !== 1) goToStep(1, true);
+        return;
+      }
+      if (r.bottom <= vh) {
+        if (stepRef.current !== N) goToStep(N, true);
+        return;
+      }
+
       const progress = Math.max(0, Math.min(0.9999, -r.top / travel));
       const f = progress * N;
       const step = Math.min(N, Math.floor(f) + 1);
       const frac = f - (step - 1);
 
-      setCurrentStep(step);
       setStepFraction(frac);
-
-      // Smooth scrub target
       targetShiftRef.current = shiftAt(f);
 
-      // Trigger tap when entering new step
-      if (step !== lastStep) {
-        lastStep = step;
+      if (step !== stepRef.current) {
+        stepRef.current = step;
+        setCurrentStep(step);
         if (step === 1) triggerTap(block1Ref.current);
         else if (step === 2) triggerTap(block2Ref.current);
         else if (step === 3) triggerTap(block3Ref.current);
@@ -173,27 +211,172 @@ export function PlatformsSection() {
       }
     };
 
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('scroll', onMobileScroll, { passive: true });
+    onMobileScroll();
+    return () => window.removeEventListener('scroll', onMobileScroll);
   }, []);
 
-  // Jump to step on bar or pill click
-  const scrollToStep = (stepIndex: number) => {
-    // On mobile (< 1024px), section is stacked normally (not 460vh sticky), so switch step directly
-    if (window.innerWidth < 1024) {
-      setCurrentStep(stepIndex);
-      setStepFraction(1);
-      targetShiftRef.current = STEPS[stepIndex - 1].targetShift;
-      return;
-    }
+  // Desktop (>= 1024px): Unbreakable 260vh sticky runway + 1 Scroll = 1 Step
+  useEffect(() => {
+    const STEP_COOLDOWN_MS = 460;
+    const BOUNDARY_GRACE_MS = 420;
+    let prevTop: number | null = null;
+    let prevBottom: number | null = null;
 
-    const track = trackRef.current;
-    if (!track) return;
-    const top = track.getBoundingClientRect().top + window.scrollY;
-    const travel = track.offsetHeight - window.innerHeight;
-    const targetY = top + (travel * (stepIndex - 0.75)) / N;
-    window.scrollTo({ top: targetY, behavior: 'smooth' });
+    const getTrackMetrics = () => {
+      const track = trackRef.current;
+      if (!track) return null;
+      const r = track.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const trackTop = r.top + window.scrollY;
+      const travel = track.offsetHeight - vh;
+      return { r, vh, trackTop, travel };
+    };
+
+    const onDesktopScroll = () => {
+      if (window.innerWidth < 1024) return;
+      const m = getTrackMetrics();
+      if (!m || m.travel <= 0) return;
+
+      const { r, vh, trackTop, travel } = m;
+      const now = Date.now();
+      const pTop = prevTop;
+      const pBottom = prevBottom;
+      prevTop = r.top;
+      prevBottom = r.bottom;
+
+      if (r.bottom < -20) {
+        if (stepRef.current !== N) goToStep(N, true);
+        return;
+      }
+      if (r.top > vh + 20) {
+        if (stepRef.current !== 1) goToStep(1, true);
+        return;
+      }
+
+      if (now < bypassLockUntilRef.current || pTop === null || pBottom === null) return;
+
+      // Crossed into sticky zone from ABOVE -> lock cleanly at top edge on Step 1
+      if (pTop > 2 && r.top <= 2) {
+        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+        window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
+        prevTop = -40;
+        prevBottom = vh + travel - 40;
+        goToStep(1);
+        return;
+      }
+
+      // Crossed into sticky zone from BELOW -> lock cleanly at bottom edge on Step 5
+      if (pBottom < vh - 2 && r.bottom >= vh - 2) {
+        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+        window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
+        prevTop = -(travel - 40);
+        prevBottom = vh + 40;
+        goToStep(N);
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (window.innerWidth < 1024 || Date.now() < bypassLockUntilRef.current) return;
+      const m = getTrackMetrics();
+      if (!m || m.travel <= 0) return;
+
+      const { r, vh, trackTop, travel } = m;
+      const delta = e.deltaY;
+      if (Math.abs(delta) < 3) return;
+
+      const now = Date.now();
+      const goingDown = delta > 0;
+
+      // Catch entering from ABOVE (r.top <= 35% vh) or returning from BELOW (r.bottom >= 45% vh)
+      // directly inside wheel with preventDefault() so Chrome compositor never overshoots!
+      const canCatchGoingDown = goingDown && r.top <= vh * 0.35 && r.bottom >= vh - 4;
+      const canCatchGoingUp = !goingDown && r.top <= 4 && r.bottom >= vh * 0.45;
+      if (!canCatchGoingDown && !canCatchGoingUp) return;
+
+      if (now < boundaryGraceUntilRef.current) {
+        e.preventDefault();
+        return;
+      }
+
+      // Entering from ABOVE -> snap into sticky zone at Step 1
+      if (goingDown && r.top > 4) {
+        e.preventDefault();
+        if (now >= cooldownUntilRef.current) {
+          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+          window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
+          goToStep(1);
+        }
+        return;
+      }
+
+      // Returning from BELOW -> snap into sticky zone at Step 5
+      if (!goingDown && r.bottom < vh - 4) {
+        e.preventDefault();
+        if (now >= cooldownUntilRef.current) {
+          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+          window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
+          goToStep(N);
+        }
+        return;
+      }
+
+      if (goingDown && stepRef.current < N) {
+        e.preventDefault();
+        if (now >= cooldownUntilRef.current) {
+          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+          const next = stepRef.current + 1;
+          if (next === N) {
+            boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+            window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
+          } else {
+            window.scrollTo({ top: trackTop + travel * 0.5, behavior: 'auto' });
+          }
+          goToStep(next);
+        }
+      } else if (!goingDown && stepRef.current > 1) {
+        e.preventDefault();
+        if (now >= cooldownUntilRef.current) {
+          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+          const next = stepRef.current - 1;
+          if (next === 1) {
+            boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+            window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
+          } else {
+            window.scrollTo({ top: trackTop + travel * 0.5, behavior: 'auto' });
+          }
+          goToStep(next);
+        }
+      }
+    };
+
+    window.addEventListener('scroll', onDesktopScroll, { passive: true });
+    window.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      window.removeEventListener('scroll', onDesktopScroll);
+      window.removeEventListener('wheel', onWheel);
+    };
+  }, []);
+
+  // Jump directly to step on progress bar or pill click
+  const scrollToStep = (stepIndex: number) => {
+    if (window.innerWidth < 1024) {
+      const track = trackRef.current;
+      if (track) {
+        const top = track.getBoundingClientRect().top + window.scrollY;
+        const travel = track.offsetHeight - window.innerHeight;
+        if (travel > 0) {
+          const targetY = top + (travel * (stepIndex - 0.5)) / N;
+          window.scrollTo({ top: targetY, behavior: 'smooth' });
+        }
+      }
+    }
+    goToStep(stepIndex);
   };
 
   const isSiteActive = currentStep === 5;
@@ -208,16 +391,15 @@ export function PlatformsSection() {
         boxShadow: 'inset 0 40px 60px -40px rgba(0,0,0,0.5), inset 0 -40px 60px -40px rgba(0,0,0,0.5)',
       }}
     >
-      {/* ── Scroll Track (225vh on desktop for smooth light scrolling, auto height on mobile) ── */}
-      <div ref={trackRef} className="relative h-auto lg:h-[225vh]">
-        {/* Sticky viewport container (100vh on desktop, natural flow on mobile) */}
-        <div className="relative lg:sticky lg:top-0 lg:h-screen flex items-center py-16 lg:py-0 overflow-x-clip lg:overflow-hidden">
+      {/* ── Sticky Runway: 260vh on both mobile & desktop ── */}
+      <div ref={trackRef} className="relative h-[260vh]">
+        <div className="sticky top-0 min-h-[100svh] lg:h-screen w-full flex items-center py-6 lg:py-0 overflow-x-clip">
           {/* Ambient Glows */}
           <div className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[280px] sm:w-[550px] h-[280px] sm:h-[550px] rounded-full bg-amber-400/[0.05] blur-3xl" />
           <div className="pointer-events-none absolute left-1/4 top-1/3 w-[260px] sm:w-[500px] h-[260px] sm:h-[500px] rounded-full bg-blue-600/[0.06] blur-3xl" />
 
-          <div className="relative z-10 mx-auto w-full max-w-6xl px-5 sm:px-8 py-6">
-            <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-8 lg:gap-14 items-center">
+          <div className="relative z-10 mx-auto w-full max-w-6xl px-4 sm:px-8 py-1 lg:py-6">
+            <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-3 lg:gap-14 items-center">
               {/* ── LEFT: Copy & Stacked Card Story ──────────────── */}
               <div>
                 <div className="text-xs font-bold uppercase tracking-[0.2em] text-amber-400">
@@ -335,8 +517,8 @@ export function PlatformsSection() {
               </div>
 
               {/* ── RIGHT: iPhone Mockup with Continuous SERP & Tap ── */}
-              <div className="flex justify-center items-center py-2">
-                <div className="relative">
+              <div className="flex justify-center items-center py-0 lg:py-2 h-[425px] sm:h-[540px] lg:h-auto">
+                <div className="relative scale-[0.68] sm:scale-[0.86] lg:scale-100 origin-center">
                   {/* Gold ambient radial background */}
                   <div
                     className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[160%] aspect-square rounded-full"
@@ -346,9 +528,9 @@ export function PlatformsSection() {
                     }}
                   />
 
-                  {/* Phone Outer Shell */}
+                  {/* Phone Outer Shell (always full 305x615 proportions, scaled cleanly on mobile) */}
                   <div
-                    className="relative select-none overflow-hidden w-[286px] sm:w-[305px] h-[580px] sm:h-[615px]"
+                    className="relative select-none overflow-hidden w-[305px] h-[615px]"
                     style={{
                       padding: 10,
                       background: '#050b15',
