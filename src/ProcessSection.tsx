@@ -96,6 +96,8 @@ export function ProcessSection() {
 
   const sectionRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const mobileCardsRef = useRef<HTMLDivElement>(null);
+  const mobileCanvasRef = useRef<HTMLDivElement>(null);
   const stepRef = useRef(1);
   const cooldownUntilRef = useRef(0);
   const boundaryGraceUntilRef = useRef(0);
@@ -113,45 +115,162 @@ export function ProcessSection() {
     return () => document.removeEventListener('click', onAnchorClick, true);
   }, []);
 
-  // Mobile (< 1024px): Auto-play steps 1->2->3 smoothly while visible + click card to pause
-  const mobilePausedRef = useRef(false);
+  // Mobile (< 1024px): Zero-jitter 1-swipe = 1-step + momentum-hold entry/return catch (PC untouched)
   useEffect(() => {
-    const section = sectionRef.current;
-    if (!section) return;
+    const TOTAL = STEPS.length;
+    let touchStartY = 0;
+    let touchHandled = false;
+    let lastTouchStepTime = 0;
+    let mobileBypassUntil = 0;
+    let mobileHoldUntil = 0;
+    let mobileHoldY = 0;
+    let prevTop: number | null = null;
+    let prevBottom: number | null = null;
 
-    let timer: ReturnType<typeof setInterval> | null = null;
-    let isVisible = false;
-
-    const startCycle = () => {
-      if (timer || window.innerWidth >= 1024 || !isVisible || mobilePausedRef.current) return;
-      timer = setInterval(() => {
-        if (window.innerWidth >= 1024 || mobilePausedRef.current) return;
-        const next = (stepRef.current % STEPS.length) + 1;
-        stepRef.current = next;
-        setActiveStep(next);
-      }, 2800);
+    const setMobileStep = (next: number) => {
+      const clamped = Math.max(1, Math.min(TOTAL, next));
+      stepRef.current = clamped;
+      setActiveStep(clamped);
     };
 
-    const stopCycle = () => {
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
+    const lockCardsOnScreen = (cardsTop: number) => {
+      const targetY = Math.max(0, window.scrollY + cardsTop - 72);
+      mobileHoldY = targetY;
+      mobileHoldUntil = Date.now() + 380;
+      window.scrollTo({ top: targetY, behavior: 'auto' });
+      return targetY;
+    };
+
+    const onMobileScrollCatch = () => {
+      if (window.innerWidth >= 1024) return;
+      const cardsEl = mobileCardsRef.current;
+      const canvasEl = mobileCanvasRef.current;
+      if (!cardsEl || !canvasEl) return;
+
+      const now = Date.now();
+      const cr = cardsEl.getBoundingClientRect();
+      const cvr = canvasEl.getBoundingClientRect();
+
+      if (now < mobileBypassUntil) {
+        prevTop = cr.top;
+        prevBottom = cvr.bottom;
+        return;
+      }
+
+      if (now < mobileHoldUntil) {
+        if (Math.abs(window.scrollY - mobileHoldY) > 4) {
+          window.scrollTo({ top: mobileHoldY, behavior: 'auto' });
+        }
+        return;
+      }
+
+      const vh = window.innerHeight;
+      const pTop = prevTop;
+      const pBottom = prevBottom;
+      prevTop = cr.top;
+      prevBottom = cvr.bottom;
+
+      if (cvr.bottom < -30) {
+        if (stepRef.current !== TOTAL) setMobileStep(TOTAL);
+        return;
+      }
+      if (cr.top > vh + 30) {
+        if (stepRef.current !== 1) setMobileStep(1);
+        return;
+      }
+
+      if (now < bypassLockUntilRef.current || pTop === null || pBottom === null) {
+        return;
+      }
+
+      // Entering from ABOVE -> stop momentum & hold 3 cards + canvas cleanly at Step 1
+      if (pTop > 110 && cr.top <= 110) {
+        lastTouchStepTime = now;
+        lockCardsOnScreen(cr.top);
+        prevTop = 72;
+        prevBottom = 72 + (cvr.bottom - cr.top);
+        setMobileStep(1);
+        return;
+      }
+
+      // Returning from BELOW -> stop momentum & hold 3 cards + canvas cleanly at Step 3
+      if (pBottom < vh - 20 && cvr.bottom >= vh - 20) {
+        lastTouchStepTime = now;
+        lockCardsOnScreen(cr.top);
+        prevTop = 72;
+        prevBottom = 72 + (cvr.bottom - cr.top);
+        setMobileStep(TOTAL);
       }
     };
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        isVisible = entry.isIntersecting;
-        if (isVisible) startCycle();
-        else stopCycle();
-      },
-      { threshold: 0.25 }
-    );
-    observer.observe(section);
+    const isInsideMobileZone = (target: HTMLElement | null) => {
+      if (!target) return false;
+      return Boolean(
+        mobileCardsRef.current?.contains(target) || mobileCanvasRef.current?.contains(target)
+      );
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
+      if (!isInsideMobileZone(e.target as HTMLElement | null)) return;
+      touchStartY = e.touches[0].clientY;
+      touchHandled = false;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (window.innerWidth >= 1024 || touchHandled || e.touches.length !== 1) return;
+      if (!isInsideMobileZone(e.target as HTMLElement | null)) return;
+
+      const dy = touchStartY - e.touches[0].clientY; // >0 = swipe up (scroll down)
+      if (Math.abs(dy) < 20) return;
+
+      const now = Date.now();
+      if (now - lastTouchStepTime < 300) {
+        touchHandled = true;
+        return;
+      }
+
+      touchHandled = true;
+      lastTouchStepTime = now;
+      const goingDown = dy > 0;
+
+      if (goingDown) {
+        if (stepRef.current < TOTAL) {
+          setMobileStep(stepRef.current + 1);
+        } else {
+          mobileBypassUntil = now + 1000;
+          const cvr = mobileCanvasRef.current?.getBoundingClientRect();
+          if (cvr) {
+            window.scrollTo({
+              top: window.scrollY + cvr.bottom + 16,
+              behavior: 'smooth',
+            });
+          }
+        }
+      } else {
+        if (stepRef.current > 1) {
+          setMobileStep(stepRef.current - 1);
+        } else {
+          mobileBypassUntil = now + 1000;
+          const cr = mobileCardsRef.current?.getBoundingClientRect();
+          if (cr) {
+            window.scrollTo({
+              top: Math.max(0, window.scrollY + cr.top - window.innerHeight * 0.72),
+              behavior: 'smooth',
+            });
+          }
+        }
+      }
+    };
+
+    window.addEventListener('scroll', onMobileScrollCatch, { passive: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
 
     return () => {
-      observer.disconnect();
-      stopCycle();
+      window.removeEventListener('scroll', onMobileScrollCatch);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
     };
   }, []);
 
@@ -301,7 +420,6 @@ export function ProcessSection() {
   }, []);
 
   const handleStepClick = (id: number) => {
-    mobilePausedRef.current = true;
     stepRef.current = id;
     setActiveStep(id);
   };
@@ -360,8 +478,9 @@ export function ProcessSection() {
     const render = () => {
       time += 0.025;
 
-      if (activeStep === 1) targetShapeName = 'search';
-      else if (activeStep === 2) targetShapeName = 'target';
+      const curStep = stepRef.current;
+      if (curStep === 1) targetShapeName = 'search';
+      else if (curStep === 2) targetShapeName = 'target';
       else targetShapeName = 'bars';
 
       const targetPts = shapesData[targetShapeName];
@@ -419,7 +538,7 @@ export function ProcessSection() {
       if (animId !== null) cancelAnimationFrame(animId);
       window.removeEventListener('resize', resize);
     };
-  }, [activeStep]);
+  }, []);
 
   return (
     <section
@@ -450,7 +569,7 @@ export function ProcessSection() {
               </p>
 
               {/* Step Cards */}
-              <div className="flex flex-col gap-3.5 max-w-xl">
+              <div ref={mobileCardsRef} className="flex flex-col gap-2.5 lg:gap-3.5 max-w-xl touch-none lg:touch-auto">
                 {STEPS.map((step) => {
                   const isActive = activeStep === step.id;
 
@@ -458,7 +577,7 @@ export function ProcessSection() {
                     <div
                       key={step.id}
                       onClick={() => handleStepClick(step.id)}
-                      className={`group cursor-pointer rounded-2xl p-5 sm:p-6 transition-all duration-300 border flex gap-4 sm:gap-5 items-start ${
+                      className={`group cursor-pointer rounded-2xl p-3.5 sm:p-5 lg:p-6 transition-all duration-300 border flex gap-3 sm:gap-4 lg:gap-5 items-start ${
                         isActive
                           ? 'border-amber-400/80 bg-white/[0.05] shadow-[0_0_30px_rgba(251,191,36,0.16)] opacity-100 scale-[1.01]'
                           : 'border-white/10 bg-white/[0.02] opacity-45 hover:opacity-75 hover:border-white/20'
@@ -466,7 +585,7 @@ export function ProcessSection() {
                     >
                       {/* Step Number Badge */}
                       <div
-                        className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full grid place-items-center font-display font-black text-base sm:text-lg shrink-0 transition-all duration-300 ${
+                        className={`w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-full grid place-items-center font-display font-black text-sm sm:text-base lg:text-lg shrink-0 transition-all duration-300 ${
                           isActive
                             ? 'bg-amber-400 text-slate-950 shadow-[0_0_15px_rgba(251,191,36,0.45)]'
                             : 'bg-white/10 text-slate-300 group-hover:bg-white/15'
@@ -477,10 +596,10 @@ export function ProcessSection() {
 
                       {/* Step Content */}
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-display text-lg sm:text-xl font-bold text-white tracking-tight">
+                        <h3 className="font-display text-base sm:text-lg lg:text-xl font-bold text-white tracking-tight">
                           {step.title}
                         </h3>
-                        <p className="mt-1 text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+                        <p className="mt-0.5 lg:mt-1 text-xs sm:text-sm lg:text-[15px] text-slate-300 leading-relaxed">
                           {step.desc}
                         </p>
                       </div>
@@ -491,8 +610,8 @@ export function ProcessSection() {
             </div>
 
             {/* RIGHT: Particle Formation Canvas */}
-            <div className="flex justify-center items-center py-4">
-              <div className="relative w-full max-w-[260px] sm:max-w-[340px] lg:max-w-[460px] aspect-square flex items-center justify-center">
+            <div ref={mobileCanvasRef} className="flex justify-center items-center py-1 lg:py-4 touch-none lg:touch-auto">
+              <div className="relative w-full max-w-[205px] sm:max-w-[300px] lg:max-w-[460px] aspect-square flex items-center justify-center">
                 {/* Glow ring behind canvas */}
                 <div
                   className="pointer-events-none absolute inset-0 rounded-full"
