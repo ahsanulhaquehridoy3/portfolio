@@ -429,9 +429,6 @@ export function PlatformsSection() {
           const next = stepRef.current + 1;
           if (next === N) {
             boundaryGraceUntilRef.current = now + 140;
-            window.scrollTo({ top: trackTop + travel - 2, behavior: 'auto' });
-          } else {
-            window.scrollTo({ top: trackTop + travel * 0.5, behavior: 'auto' });
           }
           goToStep(next);
         }
@@ -442,9 +439,6 @@ export function PlatformsSection() {
           const next = stepRef.current - 1;
           if (next === 1) {
             boundaryGraceUntilRef.current = now + 140;
-            window.scrollTo({ top: trackTop + 2, behavior: 'auto' });
-          } else {
-            window.scrollTo({ top: trackTop + travel * 0.5, behavior: 'auto' });
           }
           goToStep(next);
         }
