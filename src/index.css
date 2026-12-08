@@ -48,9 +48,12 @@
   }
   .reveal {
     opacity: 0;
-    transform: translateY(32px);
-    transition: opacity 0.75s cubic-bezier(0.16, 1, 0.3, 1), transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
-    will-change: opacity, transform;
+    transform: translateY(22px);
+    transition: opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1), transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .blur-3xl {
+    --tw-blur: blur(36px);
+    filter: var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow);
   }
   .reveal-left {
     transform: translateX(-36px);
@@ -177,6 +180,8 @@
     padding: 3px;
     border-radius: 18px;
     overflow: hidden;
+    background-color: #020617;
+    contain: layout paint;
     box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7);
   }
   .vsl-frame::before {
@@ -184,6 +189,7 @@
     position: absolute;
     inset: -60%;
     pointer-events: none;
+    will-change: transform;
     background: conic-gradient(
       rgba(255, 216, 77, 0.95),
       rgba(255, 216, 77, 0.35) 50deg,

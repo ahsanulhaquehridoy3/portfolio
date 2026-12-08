@@ -71,14 +71,7 @@ function useScrollRevealObserver(pathname?: string) {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const selector = [
       '.reveal',
-      'section h1',
       'section h2',
-      'section h3',
-      'section h4',
-      'section p',
-      'section a',
-      'section button',
-      'section li',
       'section article',
     ].join(',');
 
@@ -2652,7 +2645,7 @@ function QuoteFormSection({
         </div>
 
         {/* Lead Card Container */}
-        <div className="mx-auto max-w-[820px] rounded-2xl border border-white/10 bg-[#0d1829]/90 backdrop-blur-xl p-6 sm:p-10 shadow-[0_20px_60px_rgba(0,0,0,0.5)]">
+        <div className="mx-auto max-w-[820px] rounded-2xl border border-white/10 bg-[#0d1829]/95 p-6 sm:p-10 shadow-[0_20px_60px_rgba(0,0,0,0.5)]">
           {submitted ? (
             <div className="text-center py-10 px-4 animate-in fade-in zoom-in-95 duration-500">
               <div className="w-16 h-16 mx-auto mb-5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-400 grid place-items-center shadow-[0_0_25px_rgba(251,191,36,0.25)]">
