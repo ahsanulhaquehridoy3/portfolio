@@ -176,6 +176,7 @@ export function PlatformsSection() {
   useEffect(() => {
     let touchStartY = 0;
     let touchHandled = false;
+    let touchMode: 'undecided' | 'step' | 'native' = 'undecided';
     let lastStepTime = 0;
     let mobileBypassUntil = 0;
     let mobileHoldUntil = 0;
@@ -256,27 +257,42 @@ export function PlatformsSection() {
       if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
       touchStartY = e.touches[0].clientY;
       touchHandled = false;
+      touchMode = 'undecided';
     };
 
     const onTouchMove = (e: TouchEvent) => {
       if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
+      if (touchMode === 'native') return;
       const mTrack = mobileTrackRef.current;
       if (!mTrack) return;
 
       const r = mTrack.getBoundingClientRect();
       const vh = window.innerHeight;
       const dy = touchStartY - e.touches[0].clientY;
-      if (Math.abs(dy) < 8) return;
+      if (Math.abs(dy) < 2) return;
 
       const goingDown = dy > 0;
       const now = Date.now();
       const target = e.target as HTMLElement | null;
       const isReturningPartial = !goingDown && r.top < 40 && r.bottom >= 50 && r.bottom < vh * 0.75;
       const isFramed = (r.top <= 95 && r.bottom >= vh * 0.42) || (target ? mTrack.contains(target) : false);
-      if (!isFramed && !isReturningPartial) return;
+
+      if (touchMode === 'undecided') {
+        const shouldCapture =
+          isReturningPartial ||
+          (isFramed && (
+            now < mobileBoundaryGraceUntil ||
+            (goingDown && stepRef.current < N) ||
+            (!goingDown && stepRef.current > 1)
+          ));
+        touchMode = shouldCapture ? 'step' : 'native';
+      }
+
+      if (touchMode === 'native') return;
+
+      if (e.cancelable) e.preventDefault();
 
       if (isReturningPartial) {
-        if (e.cancelable) e.preventDefault();
         if (!touchHandled && Math.abs(dy) >= 18 && now - lastStepTime >= 280) {
           touchHandled = true;
           lastStepTime = now;
@@ -287,13 +303,9 @@ export function PlatformsSection() {
         return;
       }
 
-      if (now < mobileBoundaryGraceUntil) {
-        if (e.cancelable) e.preventDefault();
-        return;
-      }
+      if (now < mobileBoundaryGraceUntil) return;
 
       if ((goingDown && stepRef.current < N) || (!goingDown && stepRef.current > 1)) {
-        if (e.cancelable) e.preventDefault();
         if (touchHandled || Math.abs(dy) < 18) return;
         if (now - lastStepTime < 280) {
           touchHandled = true;
@@ -715,7 +727,7 @@ export function PlatformsSection() {
               </div>
 
               {/* ── RIGHT: iPhone Mockup with Continuous SERP & Tap (1-swipe = 1-step on Mobile) ── */}
-              <div ref={mobileTrackRef} className="relative h-auto touch-none lg:touch-auto">
+              <div ref={mobileTrackRef} className="relative h-auto touch-pan-y lg:touch-auto">
                 <div className="flex flex-col justify-center items-center py-2 lg:py-2">
                   {/* Mobile Top Pill Switcher (pinned right above full-size phone) */}
                   <div className="mb-2 flex lg:hidden flex-wrap justify-center gap-1.5">

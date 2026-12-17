@@ -120,6 +120,7 @@ export function ProcessSection() {
     const TOTAL = STEPS.length;
     let touchStartY = 0;
     let touchHandled = false;
+    let touchMode: 'undecided' | 'step' | 'native' = 'undecided';
     let lastStepTime = 0;
     let mobileBypassUntil = 0;
     let mobileHoldUntil = 0;
@@ -215,10 +216,12 @@ export function ProcessSection() {
       if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
       touchStartY = e.touches[0].clientY;
       touchHandled = false;
+      touchMode = 'undecided';
     };
 
     const onTouchMove = (e: TouchEvent) => {
       if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
+      if (touchMode === 'native') return;
       const cardsEl = mobileCardsRef.current;
       const canvasEl = mobileCanvasRef.current;
       if (!cardsEl || !canvasEl) return;
@@ -227,17 +230,30 @@ export function ProcessSection() {
       const cvr = canvasEl.getBoundingClientRect();
       const vh = window.innerHeight;
       const dy = touchStartY - e.touches[0].clientY;
-      if (Math.abs(dy) < 8) return;
+      if (Math.abs(dy) < 2) return;
 
       const goingDown = dy > 0;
       const now = Date.now();
       const target = e.target as HTMLElement | null;
       const isReturningPartial = !goingDown && cr.top < 40 && cvr.bottom >= 50 && cvr.bottom < vh * 0.75;
       const isFramed = (cr.top <= 95 && cvr.bottom >= vh * 0.42) || isInsideMobileZone(target);
-      if (!isFramed && !isReturningPartial) return;
+
+      if (touchMode === 'undecided') {
+        const shouldCapture =
+          isReturningPartial ||
+          (isFramed && (
+            now < mobileBoundaryGraceUntil ||
+            (goingDown && stepRef.current < TOTAL) ||
+            (!goingDown && stepRef.current > 1)
+          ));
+        touchMode = shouldCapture ? 'step' : 'native';
+      }
+
+      if (touchMode === 'native') return;
+
+      if (e.cancelable) e.preventDefault();
 
       if (isReturningPartial) {
-        if (e.cancelable) e.preventDefault();
         if (!touchHandled && Math.abs(dy) >= 18 && now - lastStepTime >= 280) {
           touchHandled = true;
           lastStepTime = now;
@@ -248,13 +264,9 @@ export function ProcessSection() {
         return;
       }
 
-      if (now < mobileBoundaryGraceUntil) {
-        if (e.cancelable) e.preventDefault();
-        return;
-      }
+      if (now < mobileBoundaryGraceUntil) return;
 
       if ((goingDown && stepRef.current < TOTAL) || (!goingDown && stepRef.current > 1)) {
-        if (e.cancelable) e.preventDefault();
         if (touchHandled || Math.abs(dy) < 18) return;
         if (now - lastStepTime < 280) {
           touchHandled = true;
@@ -637,7 +649,7 @@ export function ProcessSection() {
               </p>
 
               {/* Step Cards */}
-              <div ref={mobileCardsRef} className="flex flex-col gap-2.5 lg:gap-3.5 max-w-xl touch-none lg:touch-auto">
+              <div ref={mobileCardsRef} className="flex flex-col gap-2.5 lg:gap-3.5 max-w-xl touch-pan-y lg:touch-auto">
                 {STEPS.map((step) => {
                   const isActive = activeStep === step.id;
 
@@ -678,7 +690,7 @@ export function ProcessSection() {
             </div>
 
             {/* RIGHT: Particle Formation Canvas */}
-            <div ref={mobileCanvasRef} className="flex justify-center items-center py-1 lg:py-4 touch-none lg:touch-auto">
+            <div ref={mobileCanvasRef} className="flex justify-center items-center py-1 lg:py-4 touch-pan-y lg:touch-auto">
               <div className="relative w-full max-w-[205px] sm:max-w-[300px] lg:max-w-[460px] aspect-square flex items-center justify-center">
                 {/* Glow ring behind canvas */}
                 <div
