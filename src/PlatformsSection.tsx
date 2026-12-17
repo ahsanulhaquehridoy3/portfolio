@@ -198,23 +198,23 @@ export function PlatformsSection() {
 
       if (dist < 4) {
         mobileIsGliding = false;
-        mobileHoldY = targetY;
-        mobileHoldUntil = Date.now() + 260;
-        window.scrollTo({ top: targetY, behavior: 'auto' });
-        return targetY;
+        mobileHoldY = startY;
+        mobileHoldUntil = Date.now() + 160;
+        window.scrollTo({ top: startY, behavior: 'auto' });
+        return startY;
       }
 
-      const duration = Math.min(420, Math.max(210, dist * 0.75));
+      const duration = Math.min(180, Math.max(90, dist * 0.45));
       const startTime = performance.now();
       mobileIsGliding = true;
-      mobileBypassUntil = Date.now() + duration + 25;
+      mobileBypassUntil = Date.now() + duration + 15;
       mobileHoldY = targetY;
-      mobileHoldUntil = Date.now() + duration + 35;
-      mobileBoundaryGraceUntil = Math.max(mobileBoundaryGraceUntil, Date.now() + duration + 25);
+      mobileHoldUntil = Date.now() + duration + 80;
+      mobileBoundaryGraceUntil = Math.max(mobileBoundaryGraceUntil, Date.now() + duration + 20);
 
       const stepGlide = (nowTs: number) => {
         const t = Math.min(1, (nowTs - startTime) / duration);
-        const ease = 1 - Math.pow(1 - t, 4);
+        const ease = 1 - Math.pow(1 - t, 3);
         window.scrollTo({ top: startY + (targetY - startY) * ease, behavior: 'auto' });
         if (t < 1) {
           mobileGlideRaf = requestAnimationFrame(stepGlide);
@@ -549,24 +549,28 @@ export function PlatformsSection() {
         return;
       }
 
-      // Crossed into sticky runway from ABOVE -> lock & hold at Step 1
-      if (pTop > 12 && r.top <= 12 && stepRef.current === 1) {
-        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-        snapScroll(trackTop + 12, 320, true);
-        prevTop = -12;
-        prevBottom = vh + travel - 12;
+      // Crossed into sticky runway from ABOVE -> only glide-catch if a fast flick jumped way past top
+      if (pTop > 8 && r.top <= 0 && stepRef.current === 1) {
+        cooldownUntilRef.current = now + 220;
+        boundaryGraceUntilRef.current = now + 240;
+        if (r.top < -80) {
+          snapScroll(trackTop + 12, 160, true);
+          prevTop = -12;
+          prevBottom = vh + travel - 12;
+        }
         goToStep(1);
         return;
       }
 
-      // Crossed into sticky runway from BELOW -> lock & hold at Step 5
-      if (pBottom < vh - 12 && r.bottom >= vh - 12 && stepRef.current === N) {
-        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-        snapScroll(trackTop + travel - 12, 320, true);
-        prevTop = -(travel - 12);
-        prevBottom = vh + 12;
+      // Crossed into sticky runway from BELOW -> only glide-catch if a fast flick jumped way past bottom
+      if (pBottom < vh - 8 && r.bottom >= vh && stepRef.current === N) {
+        cooldownUntilRef.current = now + 220;
+        boundaryGraceUntilRef.current = now + 240;
+        if (r.bottom > vh + 80) {
+          snapScroll(trackTop + travel - 12, 160, true);
+          prevTop = -(travel - 12);
+          prevBottom = vh + 12;
+        }
         goToStep(N);
       }
     };
@@ -589,33 +593,7 @@ export function PlatformsSection() {
         wheelAccum = 0;
       }, 160);
 
-      // Entering from ABOVE (catch smoothly once top is meaningfully in view)
-      if (goingDown && r.top > 16 && r.top <= vh * 0.24) {
-        e.preventDefault();
-        if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-          wheelAccum = 0;
-          snapScroll(trackTop + 12, 320, true);
-          goToStep(1);
-        }
-        return;
-      }
-
-      // Returning from BELOW (catch smoothly once bottom is meaningfully in view)
-      if (!goingDown && r.bottom < vh - 16 && r.bottom >= vh * 0.68) {
-        e.preventDefault();
-        if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-          wheelAccum = 0;
-          snapScroll(trackTop + travel - 12, 320, true);
-          goToStep(N);
-        }
-        return;
-      }
-
-      // Inside sticky runway
+      // Inside sticky runway (let native scroll smoothly bring section to top:0 / bottom:vh without hijacking early)
       const isStickyPinned = r.top <= 16 && r.bottom >= vh - 16;
       if (!isStickyPinned) return;
 

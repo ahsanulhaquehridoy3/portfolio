@@ -861,11 +861,16 @@ function ScrollProgressBar() {
 
   useEffect(() => {
     let rafId: number | null = null;
+    let cachedDocHeight = document.documentElement.scrollHeight - window.innerHeight;
+
+    const recalc = () => {
+      cachedDocHeight = document.documentElement.scrollHeight - window.innerHeight;
+      update();
+    };
 
     const update = () => {
       rafId = null;
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const progress = docHeight > 0 ? Math.min(1, Math.max(0, window.scrollY / docHeight)) : 0;
+      const progress = cachedDocHeight > 0 ? Math.min(1, Math.max(0, window.scrollY / cachedDocHeight)) : 0;
       if (barRef.current) {
         barRef.current.style.transform = `scaleX(${progress})`;
       }
@@ -879,11 +884,11 @@ function ScrollProgressBar() {
 
     update();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
+    window.addEventListener('resize', recalc, { passive: true });
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', recalc);
     };
   }, []);
 

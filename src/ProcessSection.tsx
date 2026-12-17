@@ -148,23 +148,23 @@ export function ProcessSection() {
 
       if (dist < 4) {
         mobileIsGliding = false;
-        mobileHoldY = targetY;
-        mobileHoldUntil = Date.now() + 260;
-        window.scrollTo({ top: targetY, behavior: 'auto' });
-        return targetY;
+        mobileHoldY = startY;
+        mobileHoldUntil = Date.now() + 160;
+        window.scrollTo({ top: startY, behavior: 'auto' });
+        return startY;
       }
 
-      const duration = Math.min(420, Math.max(210, dist * 0.75));
+      const duration = Math.min(180, Math.max(90, dist * 0.45));
       const startTime = performance.now();
       mobileIsGliding = true;
-      mobileBypassUntil = Date.now() + duration + 25;
+      mobileBypassUntil = Date.now() + duration + 15;
       mobileHoldY = targetY;
-      mobileHoldUntil = Date.now() + duration + 35;
-      mobileBoundaryGraceUntil = Math.max(mobileBoundaryGraceUntil, Date.now() + duration + 25);
+      mobileHoldUntil = Date.now() + duration + 80;
+      mobileBoundaryGraceUntil = Math.max(mobileBoundaryGraceUntil, Date.now() + duration + 20);
 
       const stepGlide = (nowTs: number) => {
         const t = Math.min(1, (nowTs - startTime) / duration);
-        const ease = 1 - Math.pow(1 - t, 4);
+        const ease = 1 - Math.pow(1 - t, 3);
         window.scrollTo({ top: startY + (targetY - startY) * ease, behavior: 'auto' });
         if (t < 1) {
           mobileGlideRaf = requestAnimationFrame(stepGlide);
@@ -490,24 +490,28 @@ export function ProcessSection() {
 
       if (now < programmaticSnapUntil || now < bypassLockUntilRef.current || pTop === null || pBottom === null) return;
 
-      // Entered from ABOVE -> lock cleanly at Step 1
-      if (pTop > 2 && r.top <= 2) {
-        cooldownUntilRef.current = now + 280;
-        boundaryGraceUntilRef.current = now + 320;
-        smoothSnapDesktop(trackTop + 8);
-        prevTop = -8;
-        prevBottom = vh + travel - 8;
+      // Entered from ABOVE -> CSS sticky pins naturally; only catch if a fast flick jumped way past top
+      if (pTop > 8 && r.top <= 0) {
+        cooldownUntilRef.current = now + 220;
+        boundaryGraceUntilRef.current = now + 240;
+        if (r.top < -80) {
+          smoothSnapDesktop(trackTop + 8);
+          prevTop = -8;
+          prevBottom = vh + travel - 8;
+        }
         goToStep(1);
         return;
       }
 
-      // Entered from BELOW -> lock cleanly at Step 3
-      if (pBottom < vh - 2 && r.bottom >= vh - 2) {
-        cooldownUntilRef.current = now + 280;
-        boundaryGraceUntilRef.current = now + 320;
-        smoothSnapDesktop(trackTop + travel - 8);
-        prevTop = -(travel - 8);
-        prevBottom = vh + 8;
+      // Entered from BELOW -> CSS sticky pins naturally; only catch if a fast flick jumped way past bottom
+      if (pBottom < vh - 8 && r.bottom >= vh) {
+        cooldownUntilRef.current = now + 220;
+        boundaryGraceUntilRef.current = now + 240;
+        if (r.bottom > vh + 80) {
+          smoothSnapDesktop(trackTop + travel - 8);
+          prevTop = -(travel - 8);
+          prevBottom = vh + 8;
+        }
         goToStep(TOTAL);
       }
     };
@@ -524,34 +528,12 @@ export function ProcessSection() {
       const now = Date.now();
       const goingDown = delta > 0;
 
-      const canCatchGoingDown = goingDown && r.top <= vh * 0.22 && r.bottom >= vh - 4;
-      const canCatchGoingUp = !goingDown && r.top <= 4 && r.bottom >= vh * 0.72;
-      if (!canCatchGoingDown && !canCatchGoingUp) return;
+      // Only intercept once CSS sticky is actually pinned (zero premature jump)
+      const isStickyPinned = r.top <= 16 && r.bottom >= vh - 16;
+      if (!isStickyPinned) return;
 
       if (now < boundaryGraceUntilRef.current) {
         e.preventDefault();
-        return;
-      }
-
-      if (goingDown && r.top > 4) {
-        e.preventDefault();
-        if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + 280;
-          boundaryGraceUntilRef.current = now + 320;
-          smoothSnapDesktop(trackTop + 8);
-          goToStep(1);
-        }
-        return;
-      }
-
-      if (!goingDown && r.bottom < vh - 4) {
-        e.preventDefault();
-        if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + 280;
-          boundaryGraceUntilRef.current = now + 320;
-          smoothSnapDesktop(trackTop + travel - 8);
-          goToStep(TOTAL);
-        }
         return;
       }
 
