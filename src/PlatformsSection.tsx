@@ -172,21 +172,22 @@ export function PlatformsSection() {
     return () => document.removeEventListener('click', onAnchorClick, true);
   }, []);
 
-  // Mobile (< 1024px): Zero-jitter 1-swipe = 1-step + catches momentum entering from above or returning from below
+  // Mobile (< 1024px): 1-swipe / 1-wheel = 1-step + momentum-hold entry/return catch (PC untouched)
   useEffect(() => {
     let touchStartY = 0;
     let touchHandled = false;
-    let lastTouchStepTime = 0;
+    let lastStepTime = 0;
     let mobileBypassUntil = 0;
     let mobileHoldUntil = 0;
     let mobileHoldY = 0;
+    let mobileBoundaryGraceUntil = 0;
     let prevTop: number | null = null;
     let prevBottom: number | null = null;
 
     const lockPhoneOnScreen = (rectTop: number) => {
-      const targetY = Math.max(0, window.scrollY + rectTop - 68);
+      const targetY = Math.max(0, window.scrollY + rectTop - 64);
       mobileHoldY = targetY;
-      mobileHoldUntil = Date.now() + 380;
+      mobileHoldUntil = Date.now() + 340;
       window.scrollTo({ top: targetY, behavior: 'auto' });
       return targetY;
     };
@@ -204,7 +205,6 @@ export function PlatformsSection() {
         return;
       }
 
-      // Hold position steady against residual iOS momentum frames
       if (now < mobileHoldUntil) {
         if (Math.abs(window.scrollY - mobileHoldY) > 4) {
           window.scrollTo({ top: mobileHoldY, behavior: 'auto' });
@@ -232,99 +232,164 @@ export function PlatformsSection() {
         return;
       }
 
-      // Entering from ABOVE -> stop momentum & hold phone+pills cleanly at Step 1
       if (pTop > 110 && r.top <= 110) {
-        lastTouchStepTime = now;
+        lastStepTime = now;
+        mobileBoundaryGraceUntil = now + 340;
         lockPhoneOnScreen(r.top);
-        prevTop = 68;
-        prevBottom = 68 + r.height;
+        prevTop = 64;
+        prevBottom = 64 + r.height;
         goToStep(1);
         return;
       }
 
-      // Returning from BELOW -> stop momentum & hold phone+pills cleanly at Step 5
-      if (pBottom < vh - 20 && r.bottom >= vh - 20) {
-        lastTouchStepTime = now;
+      if (pBottom < vh * 0.55 && r.bottom >= vh * 0.55) {
+        lastStepTime = now;
+        mobileBoundaryGraceUntil = now + 340;
         lockPhoneOnScreen(r.top);
-        prevTop = 68;
-        prevBottom = 68 + r.height;
+        prevTop = 64;
+        prevBottom = 64 + r.height;
         goToStep(N);
       }
     };
 
     const onTouchStart = (e: TouchEvent) => {
       if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
-      const mTrack = mobileTrackRef.current;
-      if (!mTrack) return;
-      const target = e.target as HTMLElement | null;
-      if (!target || !mTrack.contains(target)) return;
-
       touchStartY = e.touches[0].clientY;
       touchHandled = false;
     };
 
     const onTouchMove = (e: TouchEvent) => {
-      if (window.innerWidth >= 1024 || touchHandled || e.touches.length !== 1) return;
+      if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
       const mTrack = mobileTrackRef.current;
       if (!mTrack) return;
-      const target = e.target as HTMLElement | null;
-      if (!target || !mTrack.contains(target)) return;
 
-      const dy = touchStartY - e.touches[0].clientY; // >0 = swipe up (scroll down)
-      if (Math.abs(dy) < 20) return;
+      const r = mTrack.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const dy = touchStartY - e.touches[0].clientY;
+      if (Math.abs(dy) < 8) return;
 
+      const goingDown = dy > 0;
       const now = Date.now();
-      if (now - lastTouchStepTime < 300) {
-        touchHandled = true;
+      const target = e.target as HTMLElement | null;
+      const isReturningPartial = !goingDown && r.top < 40 && r.bottom >= 50 && r.bottom < vh * 0.75;
+      const isFramed = (r.top <= 95 && r.bottom >= vh * 0.42) || (target ? mTrack.contains(target) : false);
+      if (!isFramed && !isReturningPartial) return;
+
+      if (isReturningPartial) {
+        if (e.cancelable) e.preventDefault();
+        if (!touchHandled && Math.abs(dy) >= 18 && now - lastStepTime >= 280) {
+          touchHandled = true;
+          lastStepTime = now;
+          mobileBoundaryGraceUntil = now + 340;
+          lockPhoneOnScreen(r.top);
+          goToStep(N);
+        }
         return;
       }
 
-      touchHandled = true;
-      lastTouchStepTime = now;
-      const goingDown = dy > 0;
+      if (now < mobileBoundaryGraceUntil) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
 
-      if (goingDown) {
-        if (stepRef.current < N) {
-          goToStep(stepRef.current + 1);
-        } else {
-          mobileBypassUntil = now + 1000;
-          const r = mTrack.getBoundingClientRect();
-          window.scrollTo({
-            top: window.scrollY + r.bottom + 16,
-            behavior: 'smooth',
-          });
+      if ((goingDown && stepRef.current < N) || (!goingDown && stepRef.current > 1)) {
+        if (e.cancelable) e.preventDefault();
+        if (touchHandled || Math.abs(dy) < 18) return;
+        if (now - lastStepTime < 280) {
+          touchHandled = true;
+          return;
         }
-      } else {
-        if (stepRef.current > 1) {
-          goToStep(stepRef.current - 1);
-        } else {
-          mobileBypassUntil = now + 1000;
-          const r = mTrack.getBoundingClientRect();
-          window.scrollTo({
-            top: Math.max(0, window.scrollY + r.top - window.innerHeight * 0.72),
-            behavior: 'smooth',
-          });
+
+        touchHandled = true;
+        lastStepTime = now;
+        const next = goingDown ? stepRef.current + 1 : stepRef.current - 1;
+        if (next === 1 || next === N) mobileBoundaryGraceUntil = now + 260;
+        goToStep(next);
+      }
+    };
+
+    const onMobileWheel = (e: WheelEvent) => {
+      if (window.innerWidth >= 1024 || Date.now() < bypassLockUntilRef.current) return;
+      const mTrack = mobileTrackRef.current;
+      if (!mTrack) return;
+
+      const r = mTrack.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const delta = e.deltaY;
+      if (Math.abs(delta) < 4) return;
+
+      const now = Date.now();
+      const goingDown = delta > 0;
+
+      if (goingDown && r.top > 85 && r.top <= vh * 0.85) {
+        e.preventDefault();
+        if (now - lastStepTime >= 300) {
+          lastStepTime = now;
+          mobileBoundaryGraceUntil = now + 340;
+          lockPhoneOnScreen(r.top);
+          goToStep(1);
+        }
+        return;
+      }
+
+      if (!goingDown && r.bottom > 16 && r.top < vh * 0.5 && (
+        (r.top < 50 && r.bottom < vh - 24) ||
+        (stepRef.current === N && r.top > 90)
+      )) {
+        e.preventDefault();
+        if (now - lastStepTime >= 300) {
+          lastStepTime = now;
+          mobileBoundaryGraceUntil = now + 340;
+          lockPhoneOnScreen(r.top);
+          goToStep(N);
+        }
+        return;
+      }
+
+      if (now < mobileBoundaryGraceUntil && r.bottom > 0 && r.top < vh) {
+        e.preventDefault();
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const isFramed = (r.top <= 85 && r.bottom >= vh * 0.45) || (target ? mTrack.contains(target) : false);
+      if (!isFramed) return;
+
+      if ((goingDown && stepRef.current < N) || (!goingDown && stepRef.current > 1)) {
+        e.preventDefault();
+        if (now - lastStepTime >= 300) {
+          lastStepTime = now;
+          const next = goingDown ? stepRef.current + 1 : stepRef.current - 1;
+          if (next === 1 || next === N) mobileBoundaryGraceUntil = now + 260;
+          goToStep(next);
         }
       }
     };
 
     window.addEventListener('scroll', onMobileScrollCatch, { passive: true });
+    window.addEventListener('wheel', onMobileWheel, { passive: false });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
 
     return () => {
       window.removeEventListener('scroll', onMobileScrollCatch);
+      window.removeEventListener('wheel', onMobileWheel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
     };
   }, []);
 
-  // Desktop (>= 1024px): Instant 1-scroll = 1-step (no swallowed entry scrolls)
+  // Desktop (>= 1024px): 220vh Sticky Runway + Zero-Leak 1-Scroll = 1-Step
   useEffect(() => {
-    const STEP_COOLDOWN_MS = 220;
-    const BOUNDARY_GRACE_MS = 240;
+    const STEP_COOLDOWN_MS = 320;
+    const BOUNDARY_GRACE_MS = 340;
     let prevTop: number | null = null;
     let prevBottom: number | null = null;
+    let programmaticSnapUntil = 0;
+    let desktopHoldUntil = 0;
+    let desktopHoldY = 0;
+    let wheelAccum = 0;
+    let wheelResetTimer: ReturnType<typeof setTimeout> | null = null;
 
     const getTrackMetrics = () => {
       const track = trackRef.current;
@@ -336,6 +401,15 @@ export function PlatformsSection() {
       return { r, vh, trackTop, travel };
     };
 
+    const snapScroll = (top: number, holdMs = 0) => {
+      programmaticSnapUntil = Date.now() + 120;
+      if (holdMs > 0) {
+        desktopHoldY = top;
+        desktopHoldUntil = Date.now() + holdMs;
+      }
+      window.scrollTo({ top, behavior: 'auto' });
+    };
+
     const onDesktopScroll = () => {
       if (window.innerWidth < 1024) return;
       const m = getTrackMetrics();
@@ -343,6 +417,16 @@ export function PlatformsSection() {
 
       const { r, vh, trackTop, travel } = m;
       const now = Date.now();
+
+      // Absorb residual Windows Chrome compositor smooth-scroll frames after boundary catch
+      if (now < desktopHoldUntil) {
+        if (Math.abs(window.scrollY - desktopHoldY) > 3) {
+          programmaticSnapUntil = now + 100;
+          window.scrollTo({ top: desktopHoldY, behavior: 'auto' });
+        }
+        return;
+      }
+
       const pTop = prevTop;
       const pBottom = prevBottom;
       prevTop = r.top;
@@ -357,24 +441,33 @@ export function PlatformsSection() {
         return;
       }
 
-      if (now < bypassLockUntilRef.current || pTop === null || pBottom === null) return;
+      if (
+        now < programmaticSnapUntil ||
+        now < bypassLockUntilRef.current ||
+        pTop === null ||
+        pBottom === null
+      ) {
+        return;
+      }
 
-      // Crossed into sticky zone from ABOVE -> lock cleanly at Step 1 (ready for next scroll immediately)
-      if (pTop > 2 && r.top <= 2) {
-        cooldownUntilRef.current = now + 120;
-        window.scrollTo({ top: trackTop + 40, behavior: 'auto' });
-        prevTop = -40;
-        prevBottom = vh + travel - 40;
+      // Crossed into sticky runway from ABOVE -> lock & hold at Step 1
+      if (pTop > 12 && r.top <= 12 && stepRef.current === 1) {
+        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+        snapScroll(trackTop + 12, 420);
+        prevTop = -12;
+        prevBottom = vh + travel - 12;
         goToStep(1);
         return;
       }
 
-      // Crossed into sticky zone from BELOW -> lock cleanly at Step 5 (ready for next scroll immediately)
-      if (pBottom < vh - 2 && r.bottom >= vh - 2) {
-        cooldownUntilRef.current = now + 120;
-        window.scrollTo({ top: trackTop + travel - 40, behavior: 'auto' });
-        prevTop = -(travel - 40);
-        prevBottom = vh + 40;
+      // Crossed into sticky runway from BELOW -> lock & hold at Step 5
+      if (pBottom < vh - 12 && r.bottom >= vh - 12 && stepRef.current === N) {
+        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+        boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+        snapScroll(trackTop + travel - 12, 420);
+        prevTop = -(travel - 12);
+        prevBottom = vh + 12;
         goToStep(N);
       }
     };
@@ -386,59 +479,83 @@ export function PlatformsSection() {
 
       const { r, vh, trackTop, travel } = m;
       const delta = e.deltaY;
-      if (Math.abs(delta) < 3) return;
+      if (delta === 0) return;
 
       const now = Date.now();
       const goingDown = delta > 0;
 
-      const canCatchGoingDown = goingDown && r.top <= vh * 0.35 && r.bottom >= vh - 4;
-      const canCatchGoingUp = !goingDown && r.top <= 4 && r.bottom >= 140;
-      if (!canCatchGoingDown && !canCatchGoingUp) return;
+      // Reset small-delta accumulator after 160ms pause
+      if (wheelResetTimer) clearTimeout(wheelResetTimer);
+      wheelResetTimer = setTimeout(() => {
+        wheelAccum = 0;
+      }, 160);
 
-      if (now < boundaryGraceUntilRef.current) {
-        e.preventDefault();
-        return;
-      }
-
-      // Entering from ABOVE -> snap into sticky zone at Step 1
-      if (goingDown && r.top > 4) {
+      // Entering from ABOVE (catch whenever top enters viewport, even at bottom edge)
+      if (goingDown && r.top > 16 && r.top <= vh * 0.95) {
         e.preventDefault();
         if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + 150;
-          window.scrollTo({ top: trackTop + 8, behavior: 'auto' });
+          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+          wheelAccum = 0;
+          snapScroll(trackTop + 12, 420);
           goToStep(1);
         }
         return;
       }
 
-      // Returning from BELOW -> snap into sticky zone at Step 5
-      if (!goingDown && r.bottom < vh - 4) {
+      // Returning from BELOW (catch whenever bottom enters viewport, even at top edge)
+      if (!goingDown && r.bottom < vh - 16 && r.bottom >= 8) {
         e.preventDefault();
         if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + 150;
-          window.scrollTo({ top: trackTop + travel - 8, behavior: 'auto' });
+          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+          boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+          wheelAccum = 0;
+          snapScroll(trackTop + travel - 12, 420);
           goToStep(N);
         }
         return;
       }
 
-      if (goingDown && stepRef.current < N) {
+      // Inside sticky runway
+      const isStickyPinned = r.top <= 16 && r.bottom >= vh - 16;
+      if (!isStickyPinned) return;
+
+      if (now < boundaryGraceUntilRef.current) {
         e.preventDefault();
-        if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+        wheelAccum = 0;
+        return;
+      }
+
+      if ((goingDown && stepRef.current < N) || (!goingDown && stepRef.current > 1)) {
+        // Always prevent native scroll leak even for tiny 1px-3px trackpad deltas!
+        e.preventDefault();
+
+        if (now < cooldownUntilRef.current) {
+          wheelAccum = 0;
+          return;
+        }
+
+        wheelAccum += delta;
+        if (Math.abs(wheelAccum) < 12) return;
+        wheelAccum = 0;
+        cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+
+        if (goingDown) {
           const next = stepRef.current + 1;
           if (next === N) {
-            boundaryGraceUntilRef.current = now + 140;
+            boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+            snapScroll(trackTop + travel - 12, 260);
+          } else {
+            snapScroll(trackTop + travel * 0.5, 220);
           }
           goToStep(next);
-        }
-      } else if (!goingDown && stepRef.current > 1) {
-        e.preventDefault();
-        if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
+        } else {
           const next = stepRef.current - 1;
           if (next === 1) {
-            boundaryGraceUntilRef.current = now + 140;
+            boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
+            snapScroll(trackTop + 12, 260);
+          } else {
+            snapScroll(trackTop + travel * 0.5, 220);
           }
           goToStep(next);
         }
@@ -449,6 +566,7 @@ export function PlatformsSection() {
     window.addEventListener('wheel', onWheel, { passive: false });
 
     return () => {
+      if (wheelResetTimer) clearTimeout(wheelResetTimer);
       window.removeEventListener('scroll', onDesktopScroll);
       window.removeEventListener('wheel', onWheel);
     };
@@ -626,9 +744,9 @@ export function PlatformsSection() {
                     }}
                   />
 
-                  {/* Phone Outer Shell (full 305x615 on sm+, 305x540 on compact phones so sticky never exceeds iOS svh) */}
+                  {/* Phone Outer Shell (fits cleanly in iPhone SE 375x667 without clipping) */}
                   <div
-                    className="relative select-none overflow-hidden w-[305px] h-[540px] sm:h-[615px]"
+                    className="relative select-none overflow-hidden w-[305px] h-[505px] sm:h-[615px]"
                     style={{
                       padding: 10,
                       background: '#050b15',

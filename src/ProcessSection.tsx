@@ -115,15 +115,16 @@ export function ProcessSection() {
     return () => document.removeEventListener('click', onAnchorClick, true);
   }, []);
 
-  // Mobile (< 1024px): Zero-jitter 1-swipe = 1-step + momentum-hold entry/return catch (PC untouched)
+  // Mobile (< 1024px): 1-swipe / 1-wheel = 1-step + momentum-hold entry/return catch (PC untouched)
   useEffect(() => {
     const TOTAL = STEPS.length;
     let touchStartY = 0;
     let touchHandled = false;
-    let lastTouchStepTime = 0;
+    let lastStepTime = 0;
     let mobileBypassUntil = 0;
     let mobileHoldUntil = 0;
     let mobileHoldY = 0;
+    let mobileBoundaryGraceUntil = 0;
     let prevTop: number | null = null;
     let prevBottom: number | null = null;
 
@@ -134,9 +135,9 @@ export function ProcessSection() {
     };
 
     const lockCardsOnScreen = (cardsTop: number) => {
-      const targetY = Math.max(0, window.scrollY + cardsTop - 72);
+      const targetY = Math.max(0, window.scrollY + cardsTop - 68);
       mobileHoldY = targetY;
-      mobileHoldUntil = Date.now() + 380;
+      mobileHoldUntil = Date.now() + 340;
       window.scrollTo({ top: targetY, behavior: 'auto' });
       return targetY;
     };
@@ -183,22 +184,22 @@ export function ProcessSection() {
         return;
       }
 
-      // Entering from ABOVE -> stop momentum & hold 3 cards + canvas cleanly at Step 1
       if (pTop > 110 && cr.top <= 110) {
-        lastTouchStepTime = now;
+        lastStepTime = now;
+        mobileBoundaryGraceUntil = now + 340;
         lockCardsOnScreen(cr.top);
-        prevTop = 72;
-        prevBottom = 72 + (cvr.bottom - cr.top);
+        prevTop = 68;
+        prevBottom = 68 + (cvr.bottom - cr.top);
         setMobileStep(1);
         return;
       }
 
-      // Returning from BELOW -> stop momentum & hold 3 cards + canvas cleanly at Step 3
-      if (pBottom < vh - 20 && cvr.bottom >= vh - 20) {
-        lastTouchStepTime = now;
+      if (pBottom < vh * 0.55 && cvr.bottom >= vh * 0.55) {
+        lastStepTime = now;
+        mobileBoundaryGraceUntil = now + 340;
         lockCardsOnScreen(cr.top);
-        prevTop = 72;
-        prevBottom = 72 + (cvr.bottom - cr.top);
+        prevTop = 68;
+        prevBottom = 68 + (cvr.bottom - cr.top);
         setMobileStep(TOTAL);
       }
     };
@@ -212,63 +213,130 @@ export function ProcessSection() {
 
     const onTouchStart = (e: TouchEvent) => {
       if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
-      if (!isInsideMobileZone(e.target as HTMLElement | null)) return;
       touchStartY = e.touches[0].clientY;
       touchHandled = false;
     };
 
     const onTouchMove = (e: TouchEvent) => {
-      if (window.innerWidth >= 1024 || touchHandled || e.touches.length !== 1) return;
-      if (!isInsideMobileZone(e.target as HTMLElement | null)) return;
+      if (window.innerWidth >= 1024 || e.touches.length !== 1) return;
+      const cardsEl = mobileCardsRef.current;
+      const canvasEl = mobileCanvasRef.current;
+      if (!cardsEl || !canvasEl) return;
 
-      const dy = touchStartY - e.touches[0].clientY; // >0 = swipe up (scroll down)
-      if (Math.abs(dy) < 20) return;
+      const cr = cardsEl.getBoundingClientRect();
+      const cvr = canvasEl.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const dy = touchStartY - e.touches[0].clientY;
+      if (Math.abs(dy) < 8) return;
 
+      const goingDown = dy > 0;
       const now = Date.now();
-      if (now - lastTouchStepTime < 300) {
-        touchHandled = true;
+      const target = e.target as HTMLElement | null;
+      const isReturningPartial = !goingDown && cr.top < 40 && cvr.bottom >= 50 && cvr.bottom < vh * 0.75;
+      const isFramed = (cr.top <= 95 && cvr.bottom >= vh * 0.42) || isInsideMobileZone(target);
+      if (!isFramed && !isReturningPartial) return;
+
+      if (isReturningPartial) {
+        if (e.cancelable) e.preventDefault();
+        if (!touchHandled && Math.abs(dy) >= 18 && now - lastStepTime >= 280) {
+          touchHandled = true;
+          lastStepTime = now;
+          mobileBoundaryGraceUntil = now + 340;
+          lockCardsOnScreen(cr.top);
+          setMobileStep(TOTAL);
+        }
         return;
       }
 
-      touchHandled = true;
-      lastTouchStepTime = now;
-      const goingDown = dy > 0;
+      if (now < mobileBoundaryGraceUntil) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
 
-      if (goingDown) {
-        if (stepRef.current < TOTAL) {
-          setMobileStep(stepRef.current + 1);
-        } else {
-          mobileBypassUntil = now + 1000;
-          const cvr = mobileCanvasRef.current?.getBoundingClientRect();
-          if (cvr) {
-            window.scrollTo({
-              top: window.scrollY + cvr.bottom + 16,
-              behavior: 'smooth',
-            });
-          }
+      if ((goingDown && stepRef.current < TOTAL) || (!goingDown && stepRef.current > 1)) {
+        if (e.cancelable) e.preventDefault();
+        if (touchHandled || Math.abs(dy) < 18) return;
+        if (now - lastStepTime < 280) {
+          touchHandled = true;
+          return;
         }
-      } else {
-        if (stepRef.current > 1) {
-          setMobileStep(stepRef.current - 1);
-        } else {
-          mobileBypassUntil = now + 1000;
-          const cr = mobileCardsRef.current?.getBoundingClientRect();
-          if (cr) {
-            window.scrollTo({
-              top: Math.max(0, window.scrollY + cr.top - window.innerHeight * 0.72),
-              behavior: 'smooth',
-            });
-          }
+
+        touchHandled = true;
+        lastStepTime = now;
+        const next = goingDown ? stepRef.current + 1 : stepRef.current - 1;
+        if (next === 1 || next === TOTAL) mobileBoundaryGraceUntil = now + 260;
+        setMobileStep(next);
+      }
+    };
+
+    const onMobileWheel = (e: WheelEvent) => {
+      if (window.innerWidth >= 1024 || Date.now() < bypassLockUntilRef.current) return;
+      const cardsEl = mobileCardsRef.current;
+      const canvasEl = mobileCanvasRef.current;
+      if (!cardsEl || !canvasEl) return;
+
+      const cr = cardsEl.getBoundingClientRect();
+      const cvr = canvasEl.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const delta = e.deltaY;
+      if (Math.abs(delta) < 4) return;
+
+      const now = Date.now();
+      const goingDown = delta > 0;
+
+      if (goingDown && cr.top > 85 && cr.top <= vh * 0.85) {
+        e.preventDefault();
+        if (now - lastStepTime >= 300) {
+          lastStepTime = now;
+          mobileBoundaryGraceUntil = now + 340;
+          lockCardsOnScreen(cr.top);
+          setMobileStep(1);
+        }
+        return;
+      }
+
+      if (!goingDown && cvr.bottom > 16 && cr.top < vh * 0.5 && (
+        (cr.top < 50 && cvr.bottom < vh - 24) ||
+        (stepRef.current === TOTAL && cr.top > 90)
+      )) {
+        e.preventDefault();
+        if (now - lastStepTime >= 300) {
+          lastStepTime = now;
+          mobileBoundaryGraceUntil = now + 340;
+          lockCardsOnScreen(cr.top);
+          setMobileStep(TOTAL);
+        }
+        return;
+      }
+
+      if (now < mobileBoundaryGraceUntil && cvr.bottom > 0 && cr.top < vh) {
+        e.preventDefault();
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const isFramed = (cr.top <= 85 && cvr.bottom >= vh * 0.45) || isInsideMobileZone(target);
+      if (!isFramed) return;
+
+      if ((goingDown && stepRef.current < TOTAL) || (!goingDown && stepRef.current > 1)) {
+        e.preventDefault();
+        if (now - lastStepTime >= 300) {
+          lastStepTime = now;
+          const next = goingDown ? stepRef.current + 1 : stepRef.current - 1;
+          if (next === 1 || next === TOTAL) mobileBoundaryGraceUntil = now + 260;
+          setMobileStep(next);
         }
       }
     };
 
     window.addEventListener('scroll', onMobileScrollCatch, { passive: true });
+    window.addEventListener('wheel', onMobileWheel, { passive: false });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
 
     return () => {
       window.removeEventListener('scroll', onMobileScrollCatch);
+      window.removeEventListener('wheel', onMobileWheel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
     };
