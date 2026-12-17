@@ -24,7 +24,7 @@ const STEPS: ProcessStep[] = [
   },
 ];
 
-const PARTICLE_COUNT = 2800;
+const PARTICLE_COUNT = 1500;
 
 function ringPoint(r: number, width: number): [number, number] {
   const a = Math.random() * Math.PI * 2;
@@ -126,6 +126,8 @@ export function ProcessSection() {
     let mobileHoldUntil = 0;
     let mobileHoldY = 0;
     let mobileBoundaryGraceUntil = 0;
+    let mobileGlideRaf: number | null = null;
+    let mobileIsGliding = false;
     let prevTop: number | null = null;
     let prevBottom: number | null = null;
 
@@ -136,10 +138,49 @@ export function ProcessSection() {
     };
 
     const lockCardsOnScreen = (cardsTop: number) => {
-      const targetY = Math.max(0, window.scrollY + cardsTop - 68);
+      const startY = window.scrollY;
+      const targetY = Math.max(0, startY + cardsTop - 68);
+      const dist = Math.abs(targetY - startY);
+      if (mobileGlideRaf !== null) {
+        cancelAnimationFrame(mobileGlideRaf);
+        mobileGlideRaf = null;
+      }
+
+      if (dist < 4) {
+        mobileIsGliding = false;
+        mobileHoldY = targetY;
+        mobileHoldUntil = Date.now() + 260;
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+        return targetY;
+      }
+
+      const duration = Math.min(420, Math.max(210, dist * 0.75));
+      const startTime = performance.now();
+      mobileIsGliding = true;
+      mobileBypassUntil = Date.now() + duration + 25;
       mobileHoldY = targetY;
-      mobileHoldUntil = Date.now() + 340;
-      window.scrollTo({ top: targetY, behavior: 'auto' });
+      mobileHoldUntil = Date.now() + duration + 35;
+      mobileBoundaryGraceUntil = Math.max(mobileBoundaryGraceUntil, Date.now() + duration + 25);
+
+      const stepGlide = (nowTs: number) => {
+        const t = Math.min(1, (nowTs - startTime) / duration);
+        const ease = 1 - Math.pow(1 - t, 4);
+        window.scrollTo({ top: startY + (targetY - startY) * ease, behavior: 'auto' });
+        if (t < 1) {
+          mobileGlideRaf = requestAnimationFrame(stepGlide);
+        } else {
+          mobileGlideRaf = null;
+          mobileIsGliding = false;
+          const cardsEl = mobileCardsRef.current;
+          const canvasEl = mobileCanvasRef.current;
+          if (cardsEl && canvasEl) {
+            prevTop = cardsEl.getBoundingClientRect().top;
+            prevBottom = canvasEl.getBoundingClientRect().bottom;
+          }
+        }
+      };
+
+      mobileGlideRaf = requestAnimationFrame(stepGlide);
       return targetY;
     };
 
@@ -153,7 +194,7 @@ export function ProcessSection() {
       const cr = cardsEl.getBoundingClientRect();
       const cvr = canvasEl.getBoundingClientRect();
 
-      if (now < mobileBypassUntil) {
+      if (mobileIsGliding || now < mobileBypassUntil) {
         prevTop = cr.top;
         prevBottom = cvr.bottom;
         return;
@@ -347,6 +388,7 @@ export function ProcessSection() {
     window.addEventListener('touchmove', onTouchMove, { passive: false });
 
     return () => {
+      if (mobileGlideRaf !== null) cancelAnimationFrame(mobileGlideRaf);
       window.removeEventListener('scroll', onMobileScrollCatch);
       window.removeEventListener('wheel', onMobileWheel);
       window.removeEventListener('touchstart', onTouchStart);
@@ -360,6 +402,9 @@ export function ProcessSection() {
     const STEP_COOLDOWN_MS = 220;
     let prevTop: number | null = null;
     let prevBottom: number | null = null;
+    let desktopGlideRaf: number | null = null;
+    let desktopIsGliding = false;
+    let programmaticSnapUntil = 0;
 
     const goToStep = (next: number) => {
       const clamped = Math.max(1, Math.min(TOTAL, next));
@@ -377,6 +422,45 @@ export function ProcessSection() {
       return { r, vh, trackTop, travel };
     };
 
+    const smoothSnapDesktop = (top: number, smooth = true) => {
+      if (desktopGlideRaf !== null) {
+        cancelAnimationFrame(desktopGlideRaf);
+        desktopGlideRaf = null;
+      }
+      const startY = window.scrollY;
+      const dist = Math.abs(top - startY);
+      if (!smooth || dist < 6) {
+        desktopIsGliding = false;
+        programmaticSnapUntil = Date.now() + 100;
+        window.scrollTo({ top, behavior: 'auto' });
+        return;
+      }
+
+      const duration = Math.min(440, Math.max(220, dist * 0.72));
+      const startTime = performance.now();
+      desktopIsGliding = true;
+      programmaticSnapUntil = Date.now() + duration + 40;
+
+      const stepGlide = (nowTs: number) => {
+        const t = Math.min(1, (nowTs - startTime) / duration);
+        const ease = 1 - Math.pow(1 - t, 4);
+        window.scrollTo({ top: startY + (top - startY) * ease, behavior: 'auto' });
+        if (t < 1) {
+          desktopGlideRaf = requestAnimationFrame(stepGlide);
+        } else {
+          desktopGlideRaf = null;
+          desktopIsGliding = false;
+          const mAfter = getMetrics();
+          if (mAfter) {
+            prevTop = mAfter.r.top;
+            prevBottom = mAfter.r.bottom;
+          }
+        }
+      };
+
+      desktopGlideRaf = requestAnimationFrame(stepGlide);
+    };
+
     const onDesktopScroll = () => {
       if (window.innerWidth < 1024) return;
       const m = getMetrics();
@@ -384,6 +468,12 @@ export function ProcessSection() {
 
       const { r, vh, trackTop, travel } = m;
       const now = Date.now();
+      if (desktopIsGliding) {
+        prevTop = r.top;
+        prevBottom = r.bottom;
+        return;
+      }
+
       const pTop = prevTop;
       const pBottom = prevBottom;
       prevTop = r.top;
@@ -398,12 +488,13 @@ export function ProcessSection() {
         return;
       }
 
-      if (now < bypassLockUntilRef.current || pTop === null || pBottom === null) return;
+      if (now < programmaticSnapUntil || now < bypassLockUntilRef.current || pTop === null || pBottom === null) return;
 
       // Entered from ABOVE -> lock cleanly at Step 1
       if (pTop > 2 && r.top <= 2) {
-        cooldownUntilRef.current = now + 150;
-        window.scrollTo({ top: trackTop + 8, behavior: 'auto' });
+        cooldownUntilRef.current = now + 280;
+        boundaryGraceUntilRef.current = now + 320;
+        smoothSnapDesktop(trackTop + 8);
         prevTop = -8;
         prevBottom = vh + travel - 8;
         goToStep(1);
@@ -412,8 +503,9 @@ export function ProcessSection() {
 
       // Entered from BELOW -> lock cleanly at Step 3
       if (pBottom < vh - 2 && r.bottom >= vh - 2) {
-        cooldownUntilRef.current = now + 150;
-        window.scrollTo({ top: trackTop + travel - 8, behavior: 'auto' });
+        cooldownUntilRef.current = now + 280;
+        boundaryGraceUntilRef.current = now + 320;
+        smoothSnapDesktop(trackTop + travel - 8);
         prevTop = -(travel - 8);
         prevBottom = vh + 8;
         goToStep(TOTAL);
@@ -432,8 +524,8 @@ export function ProcessSection() {
       const now = Date.now();
       const goingDown = delta > 0;
 
-      const canCatchGoingDown = goingDown && r.top <= vh * 0.35 && r.bottom >= vh - 4;
-      const canCatchGoingUp = !goingDown && r.top <= 4 && r.bottom >= 140;
+      const canCatchGoingDown = goingDown && r.top <= vh * 0.22 && r.bottom >= vh - 4;
+      const canCatchGoingUp = !goingDown && r.top <= 4 && r.bottom >= vh * 0.72;
       if (!canCatchGoingDown && !canCatchGoingUp) return;
 
       if (now < boundaryGraceUntilRef.current) {
@@ -444,8 +536,9 @@ export function ProcessSection() {
       if (goingDown && r.top > 4) {
         e.preventDefault();
         if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + 150;
-          window.scrollTo({ top: trackTop + 8, behavior: 'auto' });
+          cooldownUntilRef.current = now + 280;
+          boundaryGraceUntilRef.current = now + 320;
+          smoothSnapDesktop(trackTop + 8);
           goToStep(1);
         }
         return;
@@ -454,8 +547,9 @@ export function ProcessSection() {
       if (!goingDown && r.bottom < vh - 4) {
         e.preventDefault();
         if (now >= cooldownUntilRef.current) {
-          cooldownUntilRef.current = now + 150;
-          window.scrollTo({ top: trackTop + travel - 8, behavior: 'auto' });
+          cooldownUntilRef.current = now + 280;
+          boundaryGraceUntilRef.current = now + 320;
+          smoothSnapDesktop(trackTop + travel - 8);
           goToStep(TOTAL);
         }
         return;
@@ -467,7 +561,10 @@ export function ProcessSection() {
           cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
           const next = stepRef.current + 1;
           if (next === TOTAL) {
-            boundaryGraceUntilRef.current = now + 140;
+            boundaryGraceUntilRef.current = now + 220;
+            smoothSnapDesktop(trackTop + travel - 8, false);
+          } else {
+            smoothSnapDesktop(trackTop + travel * 0.5, false);
           }
           goToStep(next);
         }
@@ -477,7 +574,10 @@ export function ProcessSection() {
           cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
           const next = stepRef.current - 1;
           if (next === 1) {
-            boundaryGraceUntilRef.current = now + 140;
+            boundaryGraceUntilRef.current = now + 220;
+            smoothSnapDesktop(trackTop + 8, false);
+          } else {
+            smoothSnapDesktop(trackTop + travel * 0.5, false);
           }
           goToStep(next);
         }
@@ -488,6 +588,7 @@ export function ProcessSection() {
     window.addEventListener('wheel', onWheel, { passive: false });
 
     return () => {
+      if (desktopGlideRaf !== null) cancelAnimationFrame(desktopGlideRaf);
       window.removeEventListener('scroll', onDesktopScroll);
       window.removeEventListener('wheel', onWheel);
     };
@@ -532,14 +633,14 @@ export function ProcessSection() {
       if (rand < 0.65) buckets[0].push(i);
       else if (rand < 0.88) buckets[1].push(i);
       else buckets[2].push(i);
-      sizes[i] = 1.1 + Math.random() * 1.6;
+      sizes[i] = 1.3 + Math.random() * 1.8;
     }
 
     let targetShapeName: 'search' | 'target' | 'bars' = 'search';
-    let cachedDpr = Math.min(window.devicePixelRatio || 1, 2);
+    let cachedDpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resize = () => {
-      cachedDpr = Math.min(window.devicePixelRatio || 1, 2);
+      cachedDpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const rect = canvas.getBoundingClientRect();
       const width = rect.width || 480;
       const height = rect.height || 480;
@@ -630,9 +731,15 @@ export function ProcessSection() {
       }}
     >
       <div className="relative lg:sticky lg:top-0 lg:h-screen flex items-center py-16 lg:py-0 overflow-x-clip lg:overflow-hidden">
-        {/* Background ambient gold lighting */}
-        <div className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[280px] sm:w-[550px] h-[280px] sm:h-[550px] rounded-full bg-amber-400/[0.06] blur-3xl" />
-        <div className="pointer-events-none absolute left-1/4 top-1/3 w-[240px] sm:w-[450px] h-[240px] sm:h-[450px] rounded-full bg-blue-600/[0.04] blur-3xl" />
+        {/* Background ambient gold lighting (GPU-free radial gradient) */}
+        <div
+          className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[320px] sm:w-[620px] h-[320px] sm:h-[620px] rounded-full"
+          style={{ background: 'radial-gradient(closest-side, rgba(251,191,36,0.08), transparent)' }}
+        />
+        <div
+          className="pointer-events-none absolute left-1/4 top-1/3 w-[280px] sm:w-[520px] h-[280px] sm:h-[520px] rounded-full"
+          style={{ background: 'radial-gradient(closest-side, rgba(37,99,235,0.06), transparent)' }}
+        />
 
         <div className="relative z-10 mx-auto w-full max-w-6xl px-5 py-6 sm:py-10">
           <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-8 lg:gap-14 items-center">

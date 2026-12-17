@@ -182,14 +182,55 @@ export function PlatformsSection() {
     let mobileHoldUntil = 0;
     let mobileHoldY = 0;
     let mobileBoundaryGraceUntil = 0;
+    let mobileGlideRaf: number | null = null;
+    let mobileIsGliding = false;
     let prevTop: number | null = null;
     let prevBottom: number | null = null;
 
     const lockPhoneOnScreen = (rectTop: number) => {
-      const targetY = Math.max(0, window.scrollY + rectTop - 64);
+      const startY = window.scrollY;
+      const targetY = Math.max(0, startY + rectTop - 64);
+      const dist = Math.abs(targetY - startY);
+      if (mobileGlideRaf !== null) {
+        cancelAnimationFrame(mobileGlideRaf);
+        mobileGlideRaf = null;
+      }
+
+      if (dist < 4) {
+        mobileIsGliding = false;
+        mobileHoldY = targetY;
+        mobileHoldUntil = Date.now() + 260;
+        window.scrollTo({ top: targetY, behavior: 'auto' });
+        return targetY;
+      }
+
+      const duration = Math.min(420, Math.max(210, dist * 0.75));
+      const startTime = performance.now();
+      mobileIsGliding = true;
+      mobileBypassUntil = Date.now() + duration + 25;
       mobileHoldY = targetY;
-      mobileHoldUntil = Date.now() + 340;
-      window.scrollTo({ top: targetY, behavior: 'auto' });
+      mobileHoldUntil = Date.now() + duration + 35;
+      mobileBoundaryGraceUntil = Math.max(mobileBoundaryGraceUntil, Date.now() + duration + 25);
+
+      const stepGlide = (nowTs: number) => {
+        const t = Math.min(1, (nowTs - startTime) / duration);
+        const ease = 1 - Math.pow(1 - t, 4);
+        window.scrollTo({ top: startY + (targetY - startY) * ease, behavior: 'auto' });
+        if (t < 1) {
+          mobileGlideRaf = requestAnimationFrame(stepGlide);
+        } else {
+          mobileGlideRaf = null;
+          mobileIsGliding = false;
+          const mTrack = mobileTrackRef.current;
+          if (mTrack) {
+            const mr = mTrack.getBoundingClientRect();
+            prevTop = mr.top;
+            prevBottom = mr.bottom;
+          }
+        }
+      };
+
+      mobileGlideRaf = requestAnimationFrame(stepGlide);
       return targetY;
     };
 
@@ -199,7 +240,7 @@ export function PlatformsSection() {
       if (!mTrack) return;
 
       const now = Date.now();
-      if (now < mobileBypassUntil) {
+      if (mobileIsGliding || now < mobileBypassUntil) {
         const rBypass = mTrack.getBoundingClientRect();
         prevTop = rBypass.top;
         prevBottom = rBypass.bottom;
@@ -384,6 +425,7 @@ export function PlatformsSection() {
     window.addEventListener('touchmove', onTouchMove, { passive: false });
 
     return () => {
+      if (mobileGlideRaf !== null) cancelAnimationFrame(mobileGlideRaf);
       window.removeEventListener('scroll', onMobileScrollCatch);
       window.removeEventListener('wheel', onMobileWheel);
       window.removeEventListener('touchstart', onTouchStart);
@@ -400,6 +442,8 @@ export function PlatformsSection() {
     let programmaticSnapUntil = 0;
     let desktopHoldUntil = 0;
     let desktopHoldY = 0;
+    let desktopGlideRaf: number | null = null;
+    let desktopIsGliding = false;
     let wheelAccum = 0;
     let wheelResetTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -413,13 +457,50 @@ export function PlatformsSection() {
       return { r, vh, trackTop, travel };
     };
 
-    const snapScroll = (top: number, holdMs = 0) => {
-      programmaticSnapUntil = Date.now() + 120;
-      if (holdMs > 0) {
-        desktopHoldY = top;
-        desktopHoldUntil = Date.now() + holdMs;
+    const snapScroll = (top: number, holdMs = 0, smooth = false) => {
+      if (desktopGlideRaf !== null) {
+        cancelAnimationFrame(desktopGlideRaf);
+        desktopGlideRaf = null;
       }
-      window.scrollTo({ top, behavior: 'auto' });
+
+      const startY = window.scrollY;
+      const dist = Math.abs(top - startY);
+      if (!smooth || dist < 6) {
+        desktopIsGliding = false;
+        programmaticSnapUntil = Date.now() + 120;
+        if (holdMs > 0) {
+          desktopHoldY = top;
+          desktopHoldUntil = Date.now() + holdMs;
+        }
+        window.scrollTo({ top, behavior: 'auto' });
+        return;
+      }
+
+      const duration = Math.min(440, Math.max(220, dist * 0.72));
+      const startTime = performance.now();
+      desktopIsGliding = true;
+      programmaticSnapUntil = Date.now() + duration + 30;
+      desktopHoldY = top;
+      desktopHoldUntil = Date.now() + duration + 25;
+
+      const stepGlide = (nowTs: number) => {
+        const t = Math.min(1, (nowTs - startTime) / duration);
+        const ease = 1 - Math.pow(1 - t, 4);
+        window.scrollTo({ top: startY + (top - startY) * ease, behavior: 'auto' });
+        if (t < 1) {
+          desktopGlideRaf = requestAnimationFrame(stepGlide);
+        } else {
+          desktopGlideRaf = null;
+          desktopIsGliding = false;
+          const mAfter = getTrackMetrics();
+          if (mAfter) {
+            prevTop = mAfter.r.top;
+            prevBottom = mAfter.r.bottom;
+          }
+        }
+      };
+
+      desktopGlideRaf = requestAnimationFrame(stepGlide);
     };
 
     const onDesktopScroll = () => {
@@ -429,6 +510,12 @@ export function PlatformsSection() {
 
       const { r, vh, trackTop, travel } = m;
       const now = Date.now();
+
+      if (desktopIsGliding) {
+        prevTop = r.top;
+        prevBottom = r.bottom;
+        return;
+      }
 
       // Absorb residual Windows Chrome compositor smooth-scroll frames after boundary catch
       if (now < desktopHoldUntil) {
@@ -466,7 +553,7 @@ export function PlatformsSection() {
       if (pTop > 12 && r.top <= 12 && stepRef.current === 1) {
         cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
         boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-        snapScroll(trackTop + 12, 420);
+        snapScroll(trackTop + 12, 320, true);
         prevTop = -12;
         prevBottom = vh + travel - 12;
         goToStep(1);
@@ -477,7 +564,7 @@ export function PlatformsSection() {
       if (pBottom < vh - 12 && r.bottom >= vh - 12 && stepRef.current === N) {
         cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
         boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
-        snapScroll(trackTop + travel - 12, 420);
+        snapScroll(trackTop + travel - 12, 320, true);
         prevTop = -(travel - 12);
         prevBottom = vh + 12;
         goToStep(N);
@@ -502,27 +589,27 @@ export function PlatformsSection() {
         wheelAccum = 0;
       }, 160);
 
-      // Entering from ABOVE (catch whenever top enters viewport, even at bottom edge)
-      if (goingDown && r.top > 16 && r.top <= vh * 0.95) {
+      // Entering from ABOVE (catch smoothly once top is meaningfully in view)
+      if (goingDown && r.top > 16 && r.top <= vh * 0.24) {
         e.preventDefault();
         if (now >= cooldownUntilRef.current) {
           cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
           boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
           wheelAccum = 0;
-          snapScroll(trackTop + 12, 420);
+          snapScroll(trackTop + 12, 320, true);
           goToStep(1);
         }
         return;
       }
 
-      // Returning from BELOW (catch whenever bottom enters viewport, even at top edge)
-      if (!goingDown && r.bottom < vh - 16 && r.bottom >= 8) {
+      // Returning from BELOW (catch smoothly once bottom is meaningfully in view)
+      if (!goingDown && r.bottom < vh - 16 && r.bottom >= vh * 0.68) {
         e.preventDefault();
         if (now >= cooldownUntilRef.current) {
           cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
           boundaryGraceUntilRef.current = now + BOUNDARY_GRACE_MS;
           wheelAccum = 0;
-          snapScroll(trackTop + travel - 12, 420);
+          snapScroll(trackTop + travel - 12, 320, true);
           goToStep(N);
         }
         return;
@@ -578,6 +665,7 @@ export function PlatformsSection() {
     window.addEventListener('wheel', onWheel, { passive: false });
 
     return () => {
+      if (desktopGlideRaf !== null) cancelAnimationFrame(desktopGlideRaf);
       if (wheelResetTimer) clearTimeout(wheelResetTimer);
       window.removeEventListener('scroll', onDesktopScroll);
       window.removeEventListener('wheel', onWheel);
@@ -604,9 +692,15 @@ export function PlatformsSection() {
       {/* ── Normal fast container on Mobile, 260vh Sticky Runway on Desktop ── */}
       <div ref={trackRef} className="relative h-auto lg:h-[260vh]">
         <div className="relative lg:sticky lg:top-0 lg:h-screen w-full flex items-center py-10 lg:py-0 lg:overflow-x-clip">
-          {/* Ambient Glows */}
-          <div className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[280px] sm:w-[550px] h-[280px] sm:h-[550px] rounded-full bg-amber-400/[0.05] blur-3xl" />
-          <div className="pointer-events-none absolute left-1/4 top-1/3 w-[260px] sm:w-[500px] h-[260px] sm:h-[500px] rounded-full bg-blue-600/[0.06] blur-3xl" />
+          {/* Ambient Glows (GPU-free radial gradients) */}
+          <div
+            className="pointer-events-none absolute right-1/4 top-1/2 -translate-y-1/2 w-[320px] sm:w-[620px] h-[320px] sm:h-[620px] rounded-full"
+            style={{ background: 'radial-gradient(closest-side, rgba(251,191,36,0.06), transparent)' }}
+          />
+          <div
+            className="pointer-events-none absolute left-1/4 top-1/3 w-[280px] sm:w-[540px] h-[280px] sm:h-[540px] rounded-full"
+            style={{ background: 'radial-gradient(closest-side, rgba(37,99,235,0.07), transparent)' }}
+          />
 
           <div className="relative z-10 mx-auto w-full max-w-6xl px-4 sm:px-8 py-1 lg:py-6">
             <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-3 lg:gap-14 items-center">
